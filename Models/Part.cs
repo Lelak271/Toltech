@@ -131,7 +131,11 @@ namespace Toltech.App.Models
 
             IsOutOfSync = false;
         }
-
+        public void MarkAsClean()
+        {
+            IsDirty = false;
+            IsOutOfSync = false;
+        }
 
         // Méthodes publiques pour contrôler les flags
         public void ClearDirty() => IsDirty = false;
@@ -160,6 +164,19 @@ namespace Toltech.App.Models
             EndLoad();
         }
 
+        public void UpdateFrom(Part other)
+        {
+            BeginLoad();
+            Id = other.Id;
+            NamePart = other.NamePart;
+            MasseVol = other.MasseVol;
+            ImagePart = other.ImagePart;
+            Comment = other.Comment;
+            IsFixed = other.IsFixed;
+            IsActive = other.IsActive;
+            EndLoad();
+        }
+
         private void BeginLoad()
         {
             _isLoading = true;
@@ -168,8 +185,7 @@ namespace Toltech.App.Models
         private void EndLoad()
         {
             _isLoading = false;
-            IsDirty = false;
-            IsOutOfSync = false;
+            MarkDirty();
         }
 
         #endregion

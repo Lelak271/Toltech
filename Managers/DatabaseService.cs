@@ -365,15 +365,7 @@ namespace Toltech.App.Services
 
         }
 
-
         public async Task<List<Part>> SetFixedPartAsync(Part part)
-        {
-            if (part == null) throw new ArgumentNullException(nameof(part));
-
-            return await SetFixedPart_PartAsync(part);
-        }
-
-        private async Task<List<Part>> SetFixedPart_PartAsync(Part part)
         {
             if (part == null) return new List<Part>();
 
@@ -727,7 +719,6 @@ namespace Toltech.App.Services
         #endregion
 
         #region Lien MetaModel
-        private SQLiteAsyncConnection _dbTemp;
 
 
         /// <summary>

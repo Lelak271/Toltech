@@ -5,7 +5,7 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using Toltech.App.FrontEnd.Controls;
 using Toltech.App.Services;
-
+using System.Windows.Input;
 
 namespace Toltech.App.Views
 {
@@ -42,39 +42,6 @@ namespace Toltech.App.Views
         // Gestionnaire d'événement pour le chargement de la page
         private async void Page_Loaded(object sender, RoutedEventArgs e)
         {
-            // Récupère le ViewModel depuis le DataContext
-            //if (DataContext is RequirementsViewModel viewModel)
-            //{
-            //    await viewModel.LoadAsync();
-            //}
-
-            //var currentModelId = ModelManager.ModelActif;
-
-            //if (string.IsNullOrEmpty(currentModelId))
-            //{
-            //    return;
-            //}
-
-            //bool isModelChanged = _lastModelActifId != currentModelId; // True si le modèle actif a changé
-            //bool isPanelReqsEmpty = true;
-            //var vm = DataContext as RequirementsViewModel;
-            //if (vm == null || vm.Requirements == null)
-            //    return;
-
-
-            //if (isModelChanged || isPanelReqsEmpty)
-            //{
-            //    _lastModelActifId = currentModelId;
-
-            //}
-
-            //// Recherche du scrollInterne de la listbox pour appliquer la logique de ScrollChanged
-            //_internalScrollViewer = FindVisualChild<ScrollViewer>(ListBoxReqs);
-
-            //if (_internalScrollViewer != null)
-            //{
-            //    _internalScrollViewer.ScrollChanged += ScrollPageReq_ScrollChanged;
-            //}
 
         }
 
@@ -305,9 +272,6 @@ namespace Toltech.App.Views
         {
             // ARCH : implémenter l'édition multiple
         }
-
-
-
 
     }
 }

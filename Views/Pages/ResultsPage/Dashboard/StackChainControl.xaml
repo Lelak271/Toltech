@@ -1,12 +1,426 @@
 ﻿<UserControl x:Class="Toltech.App.FrontEnd.Controls.Dashboard.StackChainControl"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
-             xmlns:local="clr-namespace:Toltech.App.FrontEnd.Controls.Dashboard"
-             mc:Ignorable="d" 
-             d:DesignHeight="450" d:DesignWidth="800">
-    <GroupBox Header="Chaîne de cotes" FontWeight="Bold" Margin="5">
+             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:dashboard="clr-namespace:Toltech.App.Views.Pages.ResultsPage.Dashboard"
+             xmlns:conv="clr-namespace:Toltech.App.Converters"
+             mc:Ignorable="d" d:DesignHeight="600" d:DesignWidth="1100">
 
-    </GroupBox>
+    <UserControl.Resources>
+        <conv:FirstRowConverter x:Key="FirstRow"/>
+        <CollectionViewSource x:Key="RowsView" Source="{Binding VisibleToleranceRows}"/>
+        
+        <sys:String x:Key="CountSuffix">liaisons</sys:String>
+
+        <Style x:Key="CenteredColumnHeader" TargetType="{x:Type DataGridColumnHeader}">
+            <Setter Property="Background" Value="#252B3A"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Padding" Value="10,12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="BorderBrush" Value="#3A4254"/>
+        </Style>
+
+        <Style x:Key="ModernRow" TargetType="{x:Type DataGridRow}">
+            <Setter Property="MinHeight" Value="34"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}"/>
+                </Trigger>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource SystemAccentColorLight2Brush}"/>
+                </Trigger>
+                <DataTrigger Binding="{Binding IsModified}" Value="True">
+                    <Setter Property="Background" Value="#33FFB020"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ModernCell" TargetType="{x:Type DataGridCell}">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="CenteredTextBlock" TargetType="{x:Type TextBlock}">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Center"/>
+        </Style>
+
+        <!--<Style x:Key="DbIcon" TargetType="{x:Type ui:SymbolIcon}">
+            <Setter Property="Symbol" Value="DatabaseLink24"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsDb}" Value="False">
+                    <Setter Property="Opacity" Value="0.35"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>-->
+
+        <Style x:Key="ResetRowButton" TargetType="{x:Type Button}">
+            <Setter Property="Content" Value="↺"/>
+            <Setter Property="ToolTip" Value="Revenir à la valeur d'origine"/>
+            <Setter Property="Padding" Value="4,0"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{DynamicResource SystemAccentColorPrimaryBrush}"/>
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsModified}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Margin="0,0,0,12" Padding="16,12" CornerRadius="8"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <ui:Button Content="Tout réinitialiser" Appearance="Secondary"
+                                   Icon="ArrowCounterclockwise24" Margin="0,0,8,0"
+                                   Command="{Binding ResetAllCommand}"/>
+                        <ui:Button Content="Recharger" Appearance="Primary"
+                                   Icon="ArrowSync24" Command="{Binding ReloadCommand}"/>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:SymbolIcon Symbol="TableSimple24" FontSize="20"
+                                       Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Chaînes de cotes" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Text="Gestion des tolérances et contributions"
+                                       FontSize="12" Opacity="0.65"/>
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Paramètres intégrés à la vue : aucune fenêtre flottante. -->
+                <Expander Grid.Row="1" Margin="0,12,0,0"
+                          Header="Paramètres d'affichage" IsExpanded="False">
+                    <Border Margin="0,8,0,0" Padding="12" CornerRadius="6"
+                            Background="{DynamicResource ControlFillColorDefaultBrush}"
+                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+                        <WrapPanel VerticalAlignment="Center">
+                            <StackPanel Margin="0,0,24,8">
+                                <TextBlock Text="Mode de visualisation" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                <ComboBox Width="230" SelectedValuePath="Tag"
+                                          SelectedValue="{Binding ViewMode, Mode=TwoWay}">
+                                    <ComboBoxItem Content="Par liaison"
+                                                  Tag="{x:Static dashboard:StackChainViewMode.ByLinkage}"/>
+                                    <ComboBoxItem Content="Toutes les tolérances"
+                                                  Tag="{x:Static dashboard:StackChainViewMode.AllTolerances}"/>
+                                    <ComboBoxItem Content="Par tolérance identique"
+                                                  Tag="{x:Static dashboard:StackChainViewMode.ByTolerance}"/>
+                                </ComboBox>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,24,8" VerticalAlignment="Center">
+                                <TextBlock Text="Filtres" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                                <CheckBox Content="Activer les filtres"
+                                          IsChecked="{Binding EnableFilters, Mode=TwoWay}"/>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,18,8">
+                                <TextBlock Text="Contribution minimale" Margin="0,0,0,5"/>
+                                <TextBox Width="125" IsEnabled="{Binding EnableFilters}"
+                                         Text="{Binding MinContribution, Mode=TwoWay,
+                                                        UpdateSourceTrigger=LostFocus,
+                                                        ValidatesOnExceptions=True}"/>
+                            </StackPanel>
+
+                            <StackPanel Margin="0,0,18,8">
+                                <TextBlock Text="Influence minimale (valeur absolue)" Margin="0,0,0,5"/>
+                                <TextBox Width="125" IsEnabled="{Binding EnableFilters}"
+                                         Text="{Binding MinInfluence, Mode=TwoWay,
+                                                        UpdateSourceTrigger=LostFocus,
+                                                        ValidatesOnExceptions=True}"/>
+                            </StackPanel>
+                        </WrapPanel>
+                    </Border>
+                </Expander>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Padding="6" CornerRadius="8"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+            <DataGrid x:Name="ResultsGrid" 
+                      ItemsSource="{Binding Source={StaticResource RowsView}}"
+                      AutoGenerateColumns="False" IsReadOnly="False"
+                      CanUserAddRows="False" CanUserResizeRows="False" CanUserReorderColumns="True"
+                      HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                      HorizontalGridLinesBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                      RowHeaderWidth="1" SelectionUnit="FullRow" Background="Transparent"
+                      BorderThickness="0" ColumnHeaderStyle="{StaticResource CenteredColumnHeader}"
+                      RowStyle="{StaticResource ModernRow}" CellStyle="{StaticResource ModernCell}">
+
+                <DataGrid.GroupStyle>
+                    <!-- Niveau 1 : exigence. -->
+                    <GroupStyle>
+                        <GroupStyle.ContainerStyle>
+                            <Style TargetType="{x:Type GroupItem}">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="{x:Type GroupItem}">
+                                            <Expander IsExpanded="False" HorizontalContentAlignment="Stretch">
+                                                <Expander.Header>
+                                                    <Border Padding="10,7" Margin="0,3" CornerRadius="6"
+                                                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                                                        <DockPanel>
+                                                            <!-- Niveau 1 : compteur (collé au bord droit) -->
+                                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                                                        VerticalAlignment="Center" Opacity="0.6">
+                                                                <TextBlock Text="{Binding Items.Count}" FontSize="11"/>
+                                                                <TextBlock Text="{DynamicResource CountSuffix}" FontSize="11" Margin="4,0,0,0"/>
+                                                            </StackPanel>
+
+                                                            <!-- Niveau 1 : total de l'exigence (à gauche du compteur) -->
+                                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                                                                        VerticalAlignment="Center" Opacity="0.6"
+                                                                        DataContext="{Binding Converter={StaticResource FirstRow}}">
+                                                                <TextBlock Text="{Binding DisplayRequirementTotalContributionText,
+                                                                    StringFormat=Total : ±{0}}"
+                                                                           FontSize="11" Margin="0,0,16,0"/>
+                                                            </StackPanel>
+
+                                                            <StackPanel Orientation="Horizontal"
+                                                                        DataContext="{Binding Converter={StaticResource FirstRow}}">
+                                                                <TextBlock Text="{Binding RequirementName}"
+                                                                           FontWeight="SemiBold" FontSize="14"/>
+                                                                <TextBlock Text="{Binding RequirementParts}"
+                                                                           Margin="14,0,0,0" Opacity="0.75"/>
+                                                                <Border Background="{DynamicResource ControlFillColorTertiaryBrush}"
+                                                                        CornerRadius="4" Padding="7,2" Margin="12,0,0,0">
+                                                                    <TextBlock Text="{Binding RequirementDirection}"
+                                                                               FontSize="11" Opacity="0.8"/>
+                                                                </Border>
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </Border>
+                                                </Expander.Header>
+                                                <ItemsPresenter/>
+                                            </Expander>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </GroupStyle.ContainerStyle>
+                    </GroupStyle>
+
+                    <!-- Niveau 2 : liaison, ou tolérance identique. -->
+                    <GroupStyle>
+                        <GroupStyle.ContainerStyle>
+                            <Style TargetType="{x:Type GroupItem}">
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="{x:Type GroupItem}">
+                                            <Expander IsExpanded="False" Margin="16,0,0,0"
+                                                      HorizontalContentAlignment="Stretch">
+                                                <Expander.Header>
+                                                    <Border Padding="10,7" Margin="0,2" CornerRadius="6"
+                                                            Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                                                            BorderThickness="1">
+                                                        <DockPanel>
+                                                            <TextBlock DockPanel.Dock="Right"
+                                                                       Text="{Binding ItemCount, StringFormat={}{0} tolérances}"
+                                                                       FontSize="11" Opacity="0.6"/>
+
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Items[0].DisplayGroupContributionText, StringFormat=± {0}}"
+                                                                           Margin="-50,0,0,0" FontSize="11" Opacity="0.7" VerticalAlignment="Center">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="{x:Type TextBlock}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Items[0].DisplayGroupIsModified}" Value="True">
+                                                                                <Setter Property="Foreground" Value="OrangeRed"/>
+                                                                                <Setter Property="FontWeight" Value="Bold"/>
+                                                                                <Setter Property="VerticalAlignment" Value="Center"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                            
+                                                            <!-- Mode "Par liaison" -->
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <StackPanel.Style>
+                                                                    <Style TargetType="{x:Type StackPanel}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Items[0].IsByToleranceMode}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </StackPanel.Style>
+
+                                                                <TextBlock Text="{Binding Items[0].DisplayGroupName}"
+                                                                           FontWeight="SemiBold" FontSize="13"/>
+                                                                <Border Background="{DynamicResource SystemAccentColorPrimaryBrush}"
+                                                                        CornerRadius="4" Padding="7,2" Margin="10,0,0,0">
+                                                                    <TextBlock Text="{Binding Items[0].DisplayGroupTypeLabel}"
+                                                                               Foreground="White" FontSize="11" FontWeight="SemiBold"/>
+                                                                </Border>
+                                                                <TextBlock Text="{Binding Items[0].DisplayGroupDetails}"
+                                                                           Margin="12,0,0,0" Opacity="0.65"/>
+
+
+                                                            </StackPanel>
+
+                                                            <!-- Mode "Par tolérance identique" -->
+                                                            <StackPanel Orientation="Horizontal">
+                                                                <StackPanel.Style>
+                                                                    <Style TargetType="{x:Type StackPanel}">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Items[0].IsByToleranceMode}" Value="True">
+                                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </StackPanel.Style>
+
+                                                                <TextBlock Text="{Binding Items[0].DisplayGroupName}"
+                                                                           FontWeight="SemiBold" FontSize="13"/>
+                                                                <TextBlock Text="{Binding Items[0].DisplayGroupDetails}"
+                                                                           Margin="12,0,0,0" Opacity="0.65"/>
+                                                                <TextBlock Text="{Binding Items[0].GroupInfl, StringFormat=Infl : {0:F4}}"
+                                                                           Margin="20,0,0,0"/>
+                                                                <TextBlock Text="{Binding Items[0].GroupValue, StringFormat=Tolérance : {0:F6}}"
+                                                                           Margin="16,0,0,0"/>
+                                                                <TextBlock Text="{Binding Items[0].GroupContribution, StringFormat=Contribution : {0:F4}}"
+                                                                           Margin="16,0,0,0" FontWeight="SemiBold"/>
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </Border>
+                                                </Expander.Header>
+                                                <ItemsPresenter/>
+                                            </Expander>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </GroupStyle.ContainerStyle>
+                    </GroupStyle>
+                </DataGrid.GroupStyle>
+
+                <DataGrid.Columns>
+                    <DataGridTextColumn Header="NOM Tol" Binding="{Binding Name}" Width="120" MinWidth="80"
+                        IsReadOnly="True" ElementStyle="{StaticResource CenteredTextBlock}"/>
+                    <DataGridTextColumn Header="Type" Binding="{Binding Group}" Width="80" MinWidth="60"
+                        IsReadOnly="True" ElementStyle="{StaticResource CenteredTextBlock}"/>
+                    <DataGridTextColumn x:Name="LinkageColumn" Header="Liaisons"
+                        Binding="{Binding LinkageName}" Width="120" MinWidth="80"
+                        IsReadOnly="True" ElementStyle="{StaticResource CenteredTextBlock}"/>
+                    <DataGridTextColumn Header="PIÈCE" Binding="{Binding Part}" Width="120" MinWidth="80"
+                        IsReadOnly="True" ElementStyle="{StaticResource CenteredTextBlock}"/>
+
+                    <DataGridTemplateColumn Header="DB" Width="60" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Grid Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <!-- FontSize posé sur l'élément : un Setter FontSize sur SymbolIcon casse le Hot Reload -->
+                                    <!--<ui:SymbolIcon Style="{StaticResource DbIcon}" FontSize="16"/>-->
+                                    <Line X1="1" Y1="17" X2="17" Y2="1"
+                                          Stroke="{DynamicResource TextFillColorSecondaryBrush}"
+                                          StrokeThickness="1.8" StrokeStartLineCap="Round"
+                                          StrokeEndLineCap="Round">
+                                        <Line.Style>
+                                            <Style TargetType="{x:Type Line}">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsDb}" Value="False">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Line.Style>
+                                    </Line>
+                                </Grid>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <DataGridTextColumn Header="Id Tol" Binding="{Binding Id}" Width="70" MinWidth="50"
+                        IsReadOnly="True" ElementStyle="{StaticResource CenteredTextBlock}"/>
+
+                    <DataGridTextColumn x:Name="CommentColumn" Header="Commentaire"
+                        Binding="{Binding Comment}" Width="*" MinWidth="150"
+                        IsReadOnly="True" ElementStyle="{StaticResource CenteredTextBlock}"/>
+
+                    <!-- Tolérance : seule colonne éditable -->
+                    <DataGridTemplateColumn Header="Tolérance" Width="110" MinWidth="90">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Value, StringFormat=± {0:F6}}"
+                           Style="{StaticResource CenteredTextBlock}"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate>
+                                <TextBox Text="{Binding Value, StringFormat=F6, Mode=TwoWay,
+                                        UpdateSourceTrigger=LostFocus}"
+                         HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                         Padding="0" BorderThickness="0" MinHeight="0"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+
+                    <DataGridTextColumn Header="Infl" Binding="{Binding Infl, StringFormat=F4}" Width="85" MinWidth="60"
+                        IsReadOnly="True" ElementStyle="{StaticResource CenteredTextBlock}"/>
+
+                    <DataGridTemplateColumn Header="Contribution" Width="120" MinWidth="100" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Contribution, StringFormat=± {0:F4}}"
+                           Style="{StaticResource CenteredTextBlock}"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    
+                    <DataGridTemplateColumn Header="Contrib Stat" Width="120" MinWidth="100" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Contribution, StringFormat=± {0:F4}}"
+                           Style="{StaticResource CenteredTextBlock}"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <DataGridTemplateColumn Width="42" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Style="{StaticResource ResetRowButton}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Command="{Binding DataContext.ResetRowCommand,
+                                                 RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+                
+            </DataGrid>
+        </Border>
+    </Grid>
 </UserControl>

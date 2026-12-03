@@ -1,6 +1,6 @@
 ﻿using Toltech.App.FrontEnd.Controls;
 using Toltech.App.ViewModels;
-using static Toltech.App.Services.EventsManager;
+using Toltech.App.Services;
 
 namespace Toltech.App.Front
 {
@@ -16,8 +16,7 @@ namespace Toltech.App.Front
         /// <summary>Levé quand l'utilisateur lie une tolérance ; la fenêtre se ferme ensuite.</summary>
         public event EventHandler<ToleranceSelectedEventArgs>? ToleranceSelected;
 
-        public SelectFloatingPanelDB(MainViewModel mainVM)
-            : base(CreateViewModel(mainVM))
+        public SelectFloatingPanelDB(MainViewModel mainVM) : base(CreateViewModel(mainVM), true)
         {
             MainVM = mainVM;
 
@@ -31,10 +30,8 @@ namespace Toltech.App.Front
         {
             ArgumentNullException.ThrowIfNull(mainVM);
 
-            return new TolerancesViewModel(mainVM)
-            {
-                IsSelectionMode = true
-            };
+            mainVM.ToleranceVM.IsSelectionMode = true;
+            return mainVM.ToleranceVM;
         }
 
         private void OnViewModelToleranceSelected(object? sender, ToleranceSelectedEventArgs e)

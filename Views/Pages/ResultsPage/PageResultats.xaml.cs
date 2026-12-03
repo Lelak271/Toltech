@@ -25,6 +25,8 @@ namespace Toltech.App.Views
         private readonly ComputeValidationService _computeValidationService;
         private IComputeEngine _computeEngine;
         private ResuxSerializer _resuxSerializer;
+        private readonly ResuxSerializer2 _resux = new();
+
         private INotificationService _notificationService;
         private IDialogService _dialog;
         private ILoggerService _logger;
@@ -58,7 +60,6 @@ namespace Toltech.App.Views
         private void PageResultats_Loaded(object sender, RoutedEventArgs e)
         {
             CbAllReqs.IsChecked = false;
-
 
             if (DataContext is ResultsViewModel vm)
             {
@@ -131,7 +132,9 @@ namespace Toltech.App.Views
 
                 AllResults = await _computeEngine.ComputeAsync(request);
 
-                string filePathResx = await _resuxSerializer.WriteResultsToFileV3Async(AllResults, exigencesSelectionnees);
+                //string filePathResx = await _resuxSerializer.WriteResultsToFileV3Async(AllResults, exigencesSelectionnees);
+
+                string filePathResx = await _resux.WriteResultsToFileV3Async(AllResults, exigencesSelectionnees);
 
                 ResultsVM.SetFileResx(filePathResx);
 
@@ -142,14 +145,13 @@ namespace Toltech.App.Views
                             await BarChartControl1.LoadRequirementsToComboBox(ModelManager.FilePathResx);
                             await CrossTableControl1.GenerateAndDisplayCrossTable(ModelManager.FilePathResx);
                             BchartReqsControl.LoadBartChartReqs();
-
-                        });
+                            StackChainControl1.Initialize(_resux.Session);
+                        }); ;
                 loader.Close();
                 Debug.WriteLine("Fin de l'étude des Exigences !");
 
                 stopwatch.Stop();
                 var elapsedMs = stopwatch.ElapsedMilliseconds;
-                //MessageBox.Show($"Temps de calcul total : {elapsedMs} ms");
 
             }
             catch (Exception ex)

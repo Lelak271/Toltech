@@ -1,15 +1,19 @@
 ﻿using System.Collections.ObjectModel;
-using System.Globalization;
 using System.ComponentModel;
-using System.Windows.Input;
+using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Toltech.App.Models;
 using Toltech.App.Resources;
 using Toltech.App.Services.CAD;
 using Toltech.App.ViewModels;
 using Toltech.Cad.Model;
-using System.Windows.Data;
+using Toltech.App.Services;
+
 namespace Toltech.App.FrontEnd.Controls
 {
     public sealed partial class PanelReqs : UserControl
@@ -23,8 +27,8 @@ namespace Toltech.App.FrontEnd.Controls
         {
             InitializeComponent();
 
-            AppSettings.UnitsChanged -= OnUnitsChanged;
-            AppSettings.UnitsChanged += OnUnitsChanged;
+            Loaded += OnLoaded;
+
         }
 
         public RequirementsViewModel ParentViewModel
@@ -55,6 +59,20 @@ namespace Toltech.App.FrontEnd.Controls
             set => SetValue(RequirementProperty, value);
         }
 
+        private void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            // FIX lier a la reqvm
+            var messenger = WeakReferenceMessenger.Default; // ou un Messenger exposé publiquement
+            if (!messenger.IsRegistered<PartChangedMessage>(this))
+            {
+                messenger.Register<PanelReqs, PartChangedMessage>(
+                    this, static (r, m) => r.PartCrudMessage(m));
+            }
+
+            AppSettings.UnitsChanged -= OnUnitsChanged;
+            AppSettings.UnitsChanged += OnUnitsChanged;
+        }
+
         #endregion
 
         #region ComboBox Gestion
@@ -73,9 +91,19 @@ namespace Toltech.App.FrontEnd.Controls
             if (ParentViewModel?.Parts == null)
                 return;
 
-            // Reconstruit les listes seulement si l'ensemble des pièces a changé.
-            if (!_listsBuilt || AvailableParts1.Count != ParentViewModel.Parts.Count)
+            bool sameSet = _listsBuilt
+                && AvailableParts1.Count == ParentViewModel.Parts.Count
+                && AvailableParts1.Select(c => c.Part)
+                                  .SequenceEqual(ParentViewModel.Parts, ReferenceEqualityComparer.Instance);
+
+            if (!sameSet)
             {
+                // Mémorise les sélections avant de vider (Clear() remet SelectedValue à null)
+                var keep1 = Part1Text.SelectedValue;
+                var keep2 = Part2Text.SelectedValue;
+
+                foreach (var c in AvailableParts1) c.Dispose();
+                foreach (var c in AvailableParts2) c.Dispose();
                 AvailableParts1.Clear();
                 AvailableParts2.Clear();
 
@@ -85,21 +113,16 @@ namespace Toltech.App.FrontEnd.Controls
                     AvailableParts2.Add(new PartChoice(part));
                 }
                 _listsBuilt = true;
+
+                Part1Text.SelectedValue = keep1;
+                Part2Text.SelectedValue = keep2;
             }
 
-            // Les sélections sont lues sur les combobox : fiable quel que soit l'UpdateSourceTrigger.
             var selected1 = Part1Text.SelectedValue as int? ?? Requirement?.PartReq1Id;
             var selected2 = Part2Text.SelectedValue as int? ?? Requirement?.PartReq2Id;
 
             foreach (var c in AvailableParts1) c.IsEnabled = selected2 == null || c.Id != selected2;
             foreach (var c in AvailableParts2) c.IsEnabled = selected1 == null || c.Id != selected1;
-        }
-
-
-        private void Part_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (IsLoaded)
-                UpdateAvailableParts();
         }
 
         public ObservableCollection<PartChoice> AvailableParts1 { get; } = new();
@@ -174,6 +197,26 @@ namespace Toltech.App.FrontEnd.Controls
 
         #endregion
 
+        #region Events
+
+        private Task PartCrudMessage(PartChangedMessage e)
+        {
+
+            if (e.Operation != CrudOperation.Updated)
+                return Task.CompletedTask;
+
+            App.Current.Dispatcher.Invoke(() =>
+            {
+                UpdateAvailableParts();
+            });
+
+
+            return Task.CompletedTask;
+        }
+
+
+        #endregion
+
         private void OnUnitsChanged(object? sender, UnitsChangedEventArgs e)
         {
             if (!e.LengthChanged) return;
@@ -187,13 +230,14 @@ namespace Toltech.App.FrontEnd.Controls
 
     }
 
-    /// <summary>
-    /// Represents a selectable part with properties for identification, name, and enabled state. Notifies listeners
-    /// when property values change.
-    /// </summary>
-    public sealed class PartChoice : INotifyPropertyChanged
+    public sealed class PartChoice : INotifyPropertyChanged, IDisposable
     {
-        public PartChoice(Part part) => Part = part;
+        public PartChoice(Part part)
+        {
+            Part = part;
+            // Relaie les changements de Part (renommage...) vers le binding
+            Part.PropertyChanged += OnPartPropertyChanged;
+        }
 
         public Part Part { get; }
         public int Id => Part.Id;
@@ -207,11 +251,21 @@ namespace Toltech.App.FrontEnd.Controls
             {
                 if (_isEnabled == value) return;
                 _isEnabled = value;
-                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsEnabled)));
+                OnPropertyChanged();
             }
         }
 
+        private void OnPartPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName is nameof(Part.NamePart) or null or "")
+                OnPropertyChanged(nameof(NamePart));
+        }
+
+        public void Dispose() => Part.PropertyChanged -= OnPartPropertyChanged;
+
         public event PropertyChangedEventHandler? PropertyChanged;
+        private void OnPropertyChanged([CallerMemberName] string? name = null) =>
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
 
 }

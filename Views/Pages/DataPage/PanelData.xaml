@@ -152,10 +152,10 @@
         </Style>
 
         <Style x:Key="TolGroup1Visible"
-       TargetType="FrameworkElement"
-       BasedOn="{StaticResource TolGroupVisibleBase}">
+               TargetType="FrameworkElement"
+               BasedOn="{StaticResource TolGroupVisibleBase}">
             <Setter Property="Visibility"
-            Value="{Binding DataContext.SelectedToleranceGroup,
+                    Value="{Binding DataContext.SelectedToleranceGroup,
                             RelativeSource={RelativeSource AncestorType=localControls:PanelData},
                             Converter={StaticResource SelectedGroupToVisibilityConverter},
                             ConverterParameter=1}"/>
@@ -202,8 +202,8 @@
         </Style>
 
         <Style x:Key="TolGroup6Visible"
-       TargetType="FrameworkElement"
-       BasedOn="{StaticResource TolGroupVisibleBase}">
+               TargetType="FrameworkElement"
+               BasedOn="{StaticResource TolGroupVisibleBase}">
             <Setter Property="Visibility"
             Value="{Binding DataContext.SelectedToleranceGroup,
                             RelativeSource={RelativeSource AncestorType=localControls:PanelData},
@@ -211,6 +211,20 @@
                             ConverterParameter=6}"/>
         </Style>
 
+        <Style x:Key="HideForFixedLinkageStyle"
+               TargetType="ui:NumberBox"
+               BasedOn="{StaticResource NumericBoxDirectionStyle}">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Linkage}" Value="LinearContact">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Linkage}" Value="PrismaticContact">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        
     </UserControl.Resources>
 
     <Grid Margin="0" ShowGridLines="False">
@@ -237,7 +251,7 @@
                 </Grid.RowDefinitions>
 
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="171"/>
+                    <ColumnDefinition Width="200"/>
                     <ColumnDefinition Width="0"/>
                     <ColumnDefinition Width="*" MinWidth="500"/>
                     <ColumnDefinition Width="105"/>
@@ -291,7 +305,8 @@
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center"
                                        TextTrimming="CharacterEllipsis"
-                                       Text="{Binding ExtremitePartId, Converter={StaticResource IdToNameConverter}, UpdateSourceTrigger=PropertyChanged}"/>
+                                       Text="{Binding ExtremitePart.NamePart,
+                          RelativeSource={RelativeSource AncestorType=localControls:PanelData}}"/>
                         </Border>
                     </StackPanel>
                 </Border>
@@ -334,24 +349,36 @@
                             </ui:Button.ToolTip>
                         </ui:Button>
 
-                        <ComboBox Grid.Row="1" Grid.ColumnSpan="2"
-                                  ItemsSource="{Binding AvailableLinkageTypes, ElementName=PanelDataName}"
+                        <!--<ComboBox Grid.Row="1" Grid.ColumnSpan="2"
+                                  ItemsSource="{Binding ParentViewModel.LinkageOptions, ElementName=PanelDataName}"
                                   SelectedValue="{Binding Linkage, Mode=TwoWay}"
-                                  SelectedValuePath="Value"
-                                  IsEditable="False">
+                                  SelectedValuePath="Linkage"
+                                  DisplayMemberPath="Label"
+                                  IsEditable="False"/>-->
+
+                        <ComboBox Grid.Row="1"
+                                  Grid.ColumnSpan="2"
+                                  ItemsSource="{Binding ParentViewModel.LinkageOptions, ElementName=PanelDataName}"
+                                  SelectedValue="{Binding Linkage, Mode=TwoWay}"
+                                  SelectedValuePath="Type"
+                                  IsEditable="False"
+                                  HorizontalContentAlignment="Center">
+
                             <ComboBox.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock>
-                                        <TextBlock.Text>
-                                            <MultiBinding Converter="{StaticResource LinkageTypeLocalizationConverter}">
-                                                <Binding Path="Value"/>
-                                                <Binding Path="CurrentCulture" Source="{x:Static lang:LocalizationManager.Instance}"/>
-                                            </MultiBinding>
-                                        </TextBlock.Text>
-                                    </TextBlock>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Image Source="{Binding Icon}"
+                                               Width="20"
+                                               Height="20"
+                                               Margin="0,0,8,0"/>
+
+                                        <TextBlock Text="{Binding Label}"
+                                                   VerticalAlignment="Center"/>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
+                        
 
                         <!-- Sélecteur du groupe de tolérance -->
                         <StackPanel Grid.Row="2" Grid.ColumnSpan="2"
@@ -390,14 +417,24 @@
                 <Border Grid.Row="3" Grid.Column="0" Style="{StaticResource SectionBorderStyle}">
                     <StackPanel>
                         <TextBlock Text="{lang:Loc Part2}" />
-                        <ComboBox x:Name="Part2Text"
+                        <ComboBox x:Name="Part2Text" 
                                   VerticalAlignment="Top"
                                   MinWidth="100"
                                   IsEditable="False"
-                                  DisplayMemberPath="NamePart"
-                                  SelectedValuePath="Id"
+                                  SelectedValuePath="Id" 
                                   ItemsSource="{Binding AvailableParts, RelativeSource={RelativeSource AncestorType=localControls:PanelData}}"
-                                  SelectedValue="{Binding OriginePartId, Mode=TwoWay}"/>
+                                  SelectedValue="{Binding OriginePartId, Mode=TwoWay}">
+
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding NamePart}"
+                                               TextTrimming="CharacterEllipsis"
+                                               TextWrapping="NoWrap"
+                                               ToolTip="{Binding NamePart}"/>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+
+                        </ComboBox>
                     </StackPanel>
                 </Border>
 
@@ -612,10 +649,11 @@
                             </Grid>
 
                             <!-- Direction -->
-                            <Grid Grid.Column="1" Margin="8,0,0,0">
+                            <Grid Grid.Column="1" Margin="8,0,0,0" ShowGridLines="False" >
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"  />
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
@@ -623,8 +661,7 @@
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
 
-                                <TextBlock Text="{lang:Loc Direction}" Grid.ColumnSpan="3"
-                                           />
+                                <TextBlock Text="{lang:Loc Direction}" Grid.ColumnSpan="3"/>
 
                                 <ui:NumberBox x:Name="DirectionXText" Grid.Row="1" Grid.Column="0" Margin="0,0,4,0"
                                          Style="{DynamicResource NumericBoxDirectionStyle}"
@@ -654,6 +691,43 @@
                                          Value="{Binding CoordW, Mode=TwoWay,
                                                          UpdateSourceTrigger=PropertyChanged,
                                                          Converter={StaticResource LengthUnitConverter}}">
+                                    <ui:NumberBox.CommandBindings>
+                                        <CommandBinding Command="{x:Static cad:CadSelectionCommands.PickEdge}"
+                                                        Executed="PickEdgeMenuItem_Executed"/>
+                                    </ui:NumberBox.CommandBindings>
+                                </ui:NumberBox>
+
+
+                                <ui:NumberBox x:Name="DirectionX2Text" Grid.Row="2" Grid.Column="0" Margin="0,5,4,0"  
+                                              Style="{StaticResource HideForFixedLinkageStyle}"
+                                              PlaceholderText="{lang:Loc Placeholder_DirX}"
+                                              Value="{Binding CoordU2, Mode=TwoWay,
+                                                              UpdateSourceTrigger=PropertyChanged,
+                                                              Converter={StaticResource LengthUnitConverter}}">
+                                    <ui:NumberBox.CommandBindings>
+                                        <CommandBinding Command="{x:Static cad:CadSelectionCommands.PickEdge}"
+                                                        Executed="PickEdgeMenuItem_Executed"/>
+                                    </ui:NumberBox.CommandBindings>
+                                </ui:NumberBox>
+
+                                <ui:NumberBox x:Name="DirectionY2Text" Grid.Row="2" Grid.Column="1" Margin="4,5,4,0" 
+                                              Style="{StaticResource HideForFixedLinkageStyle}"
+                                              PlaceholderText="{lang:Loc Placeholder_DirY}"
+                                              Value="{Binding CoordV2, Mode=TwoWay,
+                                                              UpdateSourceTrigger=PropertyChanged,
+                                                              Converter={StaticResource LengthUnitConverter}}"> 
+                                    <ui:NumberBox.CommandBindings>
+                                        <CommandBinding Command="{x:Static cad:CadSelectionCommands.PickEdge}"
+                                                        Executed="PickEdgeMenuItem_Executed"/>
+                                    </ui:NumberBox.CommandBindings>
+                                </ui:NumberBox>
+
+                                <ui:NumberBox x:Name="DirectionZ2Text" Grid.Row="2" Grid.Column="2" Margin="4,5, 0,0" 
+                                              Style="{StaticResource HideForFixedLinkageStyle}"
+                                              PlaceholderText="{lang:Loc Placeholder_DirZ}"
+                                              Value="{Binding CoordW2, Mode=TwoWay,
+                                                              UpdateSourceTrigger=PropertyChanged,
+                                                              Converter={StaticResource LengthUnitConverter}}">                 
                                     <ui:NumberBox.CommandBindings>
                                         <CommandBinding Command="{x:Static cad:CadSelectionCommands.PickEdge}"
                                                         Executed="PickEdgeMenuItem_Executed"/>

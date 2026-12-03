@@ -1,20 +1,15 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Globalization;
+﻿using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using LiveChartsCore;
 using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
 using SkiaSharp;
-using Toltech.App.Views;
 using Toltech.App.Services;
 using Toltech.App.ToltechCalculation.Resux;
-using static Toltech.App.Views.PageResultats;
-using static Toltech.App.ToltechCalculation.Resux.ResuxSerializer;
-using Toltech.App.Utilities;
+using Toltech.App.Views;
+using Toltech.App.ToltechCalculation.Resux.Models;
 
 namespace Toltech.App.FrontEnd.Controls.Dashboard
 {
@@ -36,7 +31,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
         public PageResultats ParentPage { get; set; }
 
         // cache pour réutiliser les résultats
-        private readonly Dictionary<int, ResuxSerializer.ResultsForReq> _allReqLibrary = new();
+        private readonly Dictionary<int, ResultsForReq> _allReqLibrary = new();
 
         /// <summary>
         /// Handler appelé par l'UI pour charger TOUTES les exigences du fichier.
@@ -84,7 +79,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
         /// <summary>
         /// Affiche une barre par exigence (IdReq) avec la somme des contributions.
         /// </summary>
-        private void DisplayBarChartForAllReqs(IEnumerable<ResuxSerializer.ResultsForReq> allResults)
+        private void DisplayBarChartForAllReqs(IEnumerable<ResultsForReq> allResults)
         {
             if (allResults == null || !allResults.Any())
             {
@@ -105,8 +100,8 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
                         Math.Abs(d.GlobalContribWCOri) +
                         Math.Abs(d.GlobalContribWCInt) +
                         Math.Abs(d.GlobalContribWCExtr)),
-                     req.TargetWC,
-                     req.TargetSTAT
+                    req.TargetWC,
+                    req.TargetSTAT
                 });
 
             // Application du filtre/tri selon l’option
@@ -122,7 +117,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
             var targetWC = reqContribs.Select(r => r.TargetWC).ToList();
             var targetStat = reqContribs.Select(r => r.TargetSTAT).ToList();
 
-            var wpfColor = (System.Windows.Media.Color)Application.Current.Resources["PrimaryForegroundColor"];
+            var wpfColor = System.Windows.Media.Colors.Black;
 
             var skColor = new SKColor(wpfColor.R, wpfColor.G, wpfColor.B, wpfColor.A);
 
@@ -132,9 +127,9 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
                 Name = "Contribution",
                 Values = totals,
                 MaxBarWidth = 45,
-                DataLabelsPaint = new SolidColorPaint(skColor),  
-                DataLabelsPosition = LiveChartsCore.Measure.DataLabelsPosition.Top, 
-                DataLabelsFormatter = point => point.Coordinate.PrimaryValue.ToString("F2", CultureInfo.InvariantCulture)  
+                DataLabelsPaint = new SolidColorPaint(skColor),
+                DataLabelsPosition = LiveChartsCore.Measure.DataLabelsPosition.Top,
+                DataLabelsFormatter = point => point.Coordinate.PrimaryValue.ToString("F2", CultureInfo.InvariantCulture)
             };
 
             // Ligne horizontale par colonne pour TargetWC
@@ -175,7 +170,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
 
         private void ConfigureAxes(List<string> labels, string yTitle)
         {
-            var wpfColor = (System.Windows.Media.Color)Application.Current.Resources["PrimaryForegroundColor"];
+            var wpfColor = System.Windows.Media.Colors.Black;
             var skColor = new SKColor(wpfColor.R, wpfColor.G, wpfColor.B, wpfColor.A);
 
             BarChartReqs.XAxes = new Axis[]

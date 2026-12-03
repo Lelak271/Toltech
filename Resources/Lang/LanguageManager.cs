@@ -2,138 +2,113 @@
 
 namespace Toltech.App.Resources.Lang
 {
-    public enum SupportedLanguage
+    public enum SupportedLanguage { fr, gb, it }
+
+    /// <summary>Description complète d'une langue : une seule source de vérité.</summary>
+    public sealed record LanguageInfo(SupportedLanguage Language, string CultureName, string LabelKey)
     {
-        fr,
-        en,
-        it
+        public CultureInfo Culture { get; } = CultureInfo.GetCultureInfo(CultureName);
+
+        /// <summary>Code pays ISO en minuscules, déduit de la culture (en-US → "us").</summary>
+        public string FlagCode { get; } = new RegionInfo(CultureName).TwoLetterISORegionName.ToLowerInvariant();
+
+        public string FlagPath => $"/Asset/Flags/{FlagCode}.png";
     }
 
-    /// <summary>
-    /// Fournit les utilitaires de correspondance entre <see cref="SupportedLanguage"/>,
-    /// <see cref="CultureInfo"/> et codes culture (ex: "fr", "fr-FR").
-    /// Stateless — aucun effet de bord.
-    /// </summary>
     public static class LanguageHelper
     {
         public const SupportedLanguage DefaultLanguage = SupportedLanguage.fr;
-        private static readonly CultureInfo DefaultCulture = new CultureInfo("fr-FR");
 
-        private static readonly Dictionary<SupportedLanguage, CultureInfo> Cultures =
-            new()
+        private static readonly IReadOnlyDictionary<SupportedLanguage, LanguageInfo> Infos =
+            new Dictionary<SupportedLanguage, LanguageInfo>
             {
-                { SupportedLanguage.fr,  new CultureInfo("fr-FR") },
-                { SupportedLanguage.en, new CultureInfo("en-US") },
-                { SupportedLanguage.it, new CultureInfo("it-IT") }
+                [SupportedLanguage.fr] = new(SupportedLanguage.fr, "fr-FR", "FrenchLabel"),
+                [SupportedLanguage.gb] = new(SupportedLanguage.gb, "gb-GB", "EnglishLabel"),
+                [SupportedLanguage.it] = new(SupportedLanguage.it, "it-IT", "ItalianLabel"),
             };
 
-        /// <summary>
-        /// string (culture code) -> SupportedLanguage
-        /// </summary>
-        public static SupportedLanguage GetSupportedLanguage(string cultureCode)
+        public static IReadOnlyCollection<LanguageInfo> All => Infos.Values.ToList();
+
+        public static LanguageInfo GetInfo(SupportedLanguage lang) =>
+            Infos.TryGetValue(lang, out var info) ? info : Infos[DefaultLanguage];
+
+        public static CultureInfo GetCulture(SupportedLanguage lang) => GetInfo(lang).Culture;
+
+        /// <summary>"fr", "fr-FR", "en-GB"… -> SupportedLanguage (fallback si inconnu).</summary>
+        public static SupportedLanguage GetSupportedLanguage(string? cultureCode)
         {
             if (string.IsNullOrWhiteSpace(cultureCode))
                 return DefaultLanguage;
 
-            cultureCode = cultureCode.ToLowerInvariant();
-
-            foreach (var pair in Cultures)
+            try
             {
-                if (pair.Value.TwoLetterISOLanguageName == cultureCode ||
-                    pair.Value.Name.ToLowerInvariant() == cultureCode)
-                {
-                    return pair.Key;
-                }
+                string two = CultureInfo.GetCultureInfo(cultureCode.Trim()).TwoLetterISOLanguageName;
+                return Infos.Values
+                    .FirstOrDefault(i => i.Culture.TwoLetterISOLanguageName == two)?.Language
+                    ?? DefaultLanguage;
             }
-
-            return DefaultLanguage;
-        }
-
-        /// <summary>
-        /// SupportedLanguage -> CultureInfo
-        /// </summary>
-        public static CultureInfo GetCulture(SupportedLanguage lang)
-        {
-            return Cultures.TryGetValue(lang, out var culture)
-                ? culture
-                : DefaultCulture;
+            catch (CultureNotFoundException)
+            {
+                return DefaultLanguage;
+            }
         }
     }
 
-    /// <summary>
-    /// Gère l'état de la langue active et son application à <see cref="LocalizationManager"/>.
-    /// Point d'entrée unique pour tout changement de langue dans l'application.
-    /// </summary>
     public static class LanguageManager
     {
-        private static SupportedLanguage _currentLanguage = SupportedLanguage.fr;
-        public static SupportedLanguage CurrentLanguage => _currentLanguage;
+        public static SupportedLanguage CurrentLanguage { get; private set; } = LanguageHelper.DefaultLanguage;
         public static SupportedLanguage LanguageFallBack => LanguageHelper.DefaultLanguage;
         public static CultureInfo CultureFallBackCulture => LanguageHelper.GetCulture(LanguageFallBack);
         public static CultureInfo CurrentCulture => LocalizationManager.Instance.CurrentCulture;
 
-        /// <summary>
-        /// Applique la langue persistée dans <see cref="Properties.Settings.Default.Language"/>.
-        /// À appeler au démarrage de l'application.
-        /// </summary>
-        public static void ApplyFromSettings()
+        /// <summary>À appeler au démarrage.</summary>
+        public static void ApplyFromSettings() =>
+            ApplyLanguage(LanguageHelper.GetSupportedLanguage(Properties.Settings.Default.Language));
+
+        /// <summary>Change la langue à l'exécution et la persiste.</summary>
+        public static void SetLanguage(SupportedLanguage language)
         {
-            SupportedLanguage lang = LanguageHelper.GetSupportedLanguage(Properties.Settings.Default.Language);
-            ApplyLanguage(lang);
+            ApplyLanguage(language);
+            Properties.Settings.Default.Language = CurrentLanguage.ToString();
+            Properties.Settings.Default.Save();
         }
 
-        /// <summary>
-        /// Applique <paramref name="language"/> comme langue active.
-        /// Met à jour <see cref="CurrentLanguage"/> et propage la culture à <see cref="LocalizationManager"/>.
-        /// En cas d'échec, bascule sur <see cref="LanguageFallBack"/> et maintient un état cohérent.
-        /// </summary>
         private static void ApplyLanguage(SupportedLanguage language)
         {
-            _currentLanguage = language;
-
             try
             {
-                LocalizationManager.Instance.ChangeCulture(
-                    LanguageHelper.GetCulture(language).Name);
+                LocalizationManager.Instance.ChangeCulture(LanguageHelper.GetCulture(language).Name);
+                CurrentLanguage = language;
             }
             catch
             {
-                LocalizationManager.Instance.ChangeCulture(
-                    LanguageHelper.GetCulture(LanguageFallBack).Name);
+                LocalizationManager.Instance.ChangeCulture(CultureFallBackCulture.Name);
+                CurrentLanguage = LanguageFallBack;
             }
         }
-   
     }
 
     public static class LanguageExtensions
     {
+        public static string FlagCode(this SupportedLanguage l) => LanguageHelper.GetInfo(l).FlagCode;
+        public static string FlagPath(this SupportedLanguage l) => LanguageHelper.GetInfo(l).FlagPath;
 
-        /// <summary>Nom affichable, traduit dans la langue courante de l'interface.</summary>
         public static string DisplayName(this SupportedLanguage l)
         {
-            string key = l switch
-            {
-                SupportedLanguage.fr => "FrenchLabel",
-                SupportedLanguage.en => "EnglishLabel",
-                SupportedLanguage.it => "ItalianLabel",
-                _ => string.Empty
-            };
-
-            if (key.Length == 0)
-                return l.ToString();
-
-            // Même source que {lang:Loc} : le ResourceManager, avec la culture courante.
-            return AppResources.ResourceManager.GetString(key, LocalizationManager.Instance.CurrentCulture)
+            var info = LanguageHelper.GetInfo(l);
+            return AppResources.ResourceManager.GetString(info.LabelKey, LocalizationManager.Instance.CurrentCulture)
                    ?? l.ToString();
         }
     }
+   
+    public sealed record LanguageOption(SupportedLanguage Value, string Name, string FlagPath);
 
     public static class LanguageOptions
     {
-        /// <summary>Construit la liste des choix à partir de l'enum et de sa fonction Symbol.</summary>
-        public static IReadOnlyList<UnitOption<T>> Of<T>(Func<T, string> symbol) where T : struct, Enum =>
-            Enum.GetValues<T>()
-                .Select(u => new UnitOption<T>(u, symbol(u)))
+        public static IReadOnlyList<LanguageOption> Build() =>
+            LanguageHelper.All
+                .Select(i => new LanguageOption(i.Language, i.Language.DisplayName(), i.FlagPath))
                 .ToList();
     }
+
 }

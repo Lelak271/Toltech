@@ -153,11 +153,11 @@
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
                                     <Ellipse Width="10" Height="10"
-                     Fill="#F5B800"
-                     HorizontalAlignment="Center"
-                     VerticalAlignment="Center"
-                     IsHitTestVisible="False"
-                     ToolTip="Modifications non enregistrées">
+                                             Fill="#F5B800"
+                                             HorizontalAlignment="Center"
+                                             VerticalAlignment="Center"
+                                             IsHitTestVisible="False"
+                                             ToolTip="Modifications non enregistrées">
                                         <Ellipse.Style>
                                             <Style TargetType="Ellipse">
                                                 <Setter Property="Visibility" Value="Collapsed"/>
@@ -178,15 +178,21 @@
                                             Width="*"
                                             ElementStyle="{StaticResource CellTextStyle}"
                                             EditingElementStyle="{StaticResource CellEditStyle}"/>
-
+                        
+                        <DataGridTextColumn Header="{lang:Loc Comment}"
+                                            Binding="{Binding Comment}"
+                                            Width="2*"
+                                            ElementStyle="{StaticResource CellTextStyle}"
+                                            EditingElementStyle="{StaticResource CellEditStyle}"/>
+                        
                         <DataGridTextColumn Header="{lang:Loc MasseVol}"
-                     Binding="{Binding MasseVol,
-                              Converter={StaticResource DensityUnitConverter},
-                              ConverterCulture=fr-FR,
-                              StringFormat={}{0:G6}}"
-                    Width="130"
-                    ElementStyle="{StaticResource CellTextStyle}"
-                    EditingElementStyle="{StaticResource CellEditStyle}">
+                                             Binding="{Binding MasseVol,
+                                                      Converter={StaticResource DensityUnitConverter},
+                                                      ConverterCulture=fr-FR,
+                                                      StringFormat={}{0:G6}}"
+                                            Width="130"
+                                            ElementStyle="{StaticResource CellTextStyle}"
+                                            EditingElementStyle="{StaticResource CellEditStyle}">
                             <DataGridTextColumn.HeaderTemplate>
                                 <DataTemplate>
                                     <StackPanel Orientation="Horizontal">
@@ -200,13 +206,8 @@
                             </DataGridTextColumn.HeaderTemplate>
                         </DataGridTextColumn>
 
-                        <DataGridTextColumn Header="{lang:Loc Comment}"
-                                            Binding="{Binding Comment}"
-                                            Width="2*"
-                                            ElementStyle="{StaticResource CellTextStyle}"
-                                            EditingElementStyle="{StaticResource CellEditStyle}"/>
 
-                        <!-- Miniature -->
+                        <!-- Picture -->
                         <DataGridTemplateColumn Header="{lang:Loc Picture}" Width="90" IsReadOnly="True">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate>
@@ -261,6 +262,21 @@
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
+                        
+                        <!-- IsFixed -->
+                        <DataGridTemplateColumn Header="{lang:Loc Status}" Width="130">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <RadioButton
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    IsChecked="{Binding IsFixed, Mode=OneWay}"
+                                    Checked="FixedPart_Checked"
+                                    GroupName="FixedPartGroup"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
                     </DataGrid.Columns>
 
 

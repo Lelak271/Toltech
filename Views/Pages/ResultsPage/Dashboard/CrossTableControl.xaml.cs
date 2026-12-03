@@ -9,6 +9,8 @@ using Toltech.App.Views;
 using Toltech.App.Services;
 using Toltech.App.ToltechCalculation.Resux;
 using System.Windows.Data;
+using Toltech.App.ToltechCalculation.Resux.Models;
+using Toltech.App.ToltechCalculation.Resux.Services;
 
 namespace Toltech.App.FrontEnd.Controls.Dashboard
 {
@@ -248,23 +250,23 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
             // --- Étape 3 : Collecte de toutes les lignes (IdData × axe) non nulles ---
 
             // Contribution WC d'un triplet = somme |Value × InflWC| sur les 3 positions
-            double TripletContrib(ResuxSerializer.ToleranceTriplet triplet, Func<ResuxSerializer.ToleranceDefinition, double> inflWC) =>
-                  Math.Abs(triplet.Origin?.Value ?? 0) * Math.Abs(inflWC(triplet.Origin))
-                + Math.Abs(triplet.Intermediate?.Value ?? 0) * Math.Abs(inflWC(triplet.Intermediate))
-                + Math.Abs(triplet.Extremity?.Value ?? 0) * Math.Abs(inflWC(triplet.Extremity));
+            //double TripletContrib(ToleranceTriplet triplet, Func<ToleranceDefinition, double> inflWC) =>
+            //      Math.Abs(triplet.Origin?.Value ?? 0) * Math.Abs(inflWC(triplet.Origin))
+            //    + Math.Abs(triplet.Intermediate?.Value ?? 0) * Math.Abs(inflWC(triplet.Intermediate))
+            //    + Math.Abs(triplet.Extremity?.Value ?? 0) * Math.Abs(inflWC(triplet.Extremity));
 
-            double InflWC(ResuxSerializer.ToleranceDefinition def, double dirU, double dirV, double dirW) =>
-                def == null ? 0 : ResuxSerializer.ComputeInfluenceWC(def.InflX, def.InflY, def.InflZ, dirU, dirV, dirW);
+            //double InflWC(ToleranceDefinition def, double dirU, double dirV, double dirW) =>
+            //    def == null ? 0 : InfluenceCalculator.TripletInfluenceWC(triplet, dirU, dirV, dirW);
 
             // Axes exposés et leur sélecteur sur ResultEachData
-            var axes = new (string Label, Func<ResuxSerializer.ResultEachData, ResuxSerializer.ToleranceTriplet> Select)[]
+            var axes = new (string Label, Func<ResultLinkage, ToleranceTriplet> Select)[]
             {
-        ("N",   d => d.N),
-        ("T1",  d => d.T1),
-        ("T2",  d => d.T2),
-        ("Rn",  d => d.Rn),
-        ("RT1", d => d.RT1),
-        ("RT2", d => d.RT2),
+                ("N",   d => d.N),
+                ("T1",  d => d.T1),
+                ("T2",  d => d.T2),
+                ("Rn",  d => d.Rn),
+                ("RT1", d => d.RT1),
+                ("RT2", d => d.RT2),
             };
 
             // Collecte de toutes les clés (NameData, axeLabel) uniques présentes dans au moins un résultat
@@ -291,7 +293,9 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
                         double dirV = reqResult.CoordV;
                         double dirW = reqResult.CoordW;
 
-                        double contrib = TripletContrib(triplet, def => InflWC(def, dirU, dirV, dirW));
+                        double contrib = 0.99; //TODo
+                        //double contrib = TripletContrib(triplet, def => InflWC(def, dirU, dirV, dirW));
+
                         return (req.Name, Value: contrib);
                     }).ToList();
 

@@ -12,7 +12,7 @@ using Toltech.App.Services;
 using Toltech.App.Utilities;
 using Toltech.App.Utilities.Object3D;
 using Toltech.Solver.Contracts;
-using static Toltech.App.Services.EventsManager;
+
 using TtCore = Toltech.App.ViewModels;
 
 namespace Toltech.App.ViewModels
@@ -730,13 +730,13 @@ namespace Toltech.App.ViewModels
             if (arrow == null)
                 return;
 
-            await EventsManager.RaiseArrowChangedAsync(new ArrowChangedEvent
-            {
-                Operation = operation,
-                LinkedOriginalId = arrow.LinkedOriginalId,
-                NewValue = (ModelData)arrow.LinkedLinkage,
-                Source = EventSource.Arrow
-            });
+            //await RaiseArrowChangedAsync(new ArrowChangedEvent
+            //{
+            //    Operation = operation,
+            //    LinkedOriginalId = arrow.LinkedOriginalId,
+            //    NewValue = (ModelData)arrow.LinkedLinkage,
+            //    Source = EventSource.Arrow
+            //});
         }
 
         #endregion

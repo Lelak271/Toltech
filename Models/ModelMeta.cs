@@ -1,5 +1,4 @@
-﻿using System;
-using System.Runtime.CompilerServices;
+﻿using System.Runtime.CompilerServices;
 using SQLite;
 using Toltech.App.ViewModels;
 
@@ -25,7 +24,7 @@ namespace Toltech.App.Models
         private string _descriptionModel;
         private byte[] _imageData;
         private string _modelStatus;
-        private int _partCount; 
+        private int _partCount;
         private int _requirementCount;
         private string _responsibleEngineer;
         private string _softwareVersion;
@@ -181,23 +180,54 @@ namespace Toltech.App.Models
 
             BeginLoad();
 
-            IdModel = db.IdModel;
-            NameData = db.NameData;
-            DescriptionModel = db.DescriptionModel;
-            ImageData = db.ImageData;
-            FilePathModel = db.FilePathModel;
-            ModelStatus = db.ModelStatus;
-            PartCount = db.PartCount;
-            RequirementCount = db.RequirementCount;
-            ResponsibleEngineer = db.ResponsibleEngineer;
-            SoftwareVersion = db.SoftwareVersion;
-            IsLocked = db.IsLocked;
-            OptionMM1 = db.OptionMM1;
-            OptionMM2 = db.OptionMM2;
-            LastModified = db.LastModified;
-            CreatedAtmodel = db.CreatedAtmodel;
+            ApplyValues(db);
 
             EndLoad();
+        }
+
+        /// <summary>
+        /// Actualise les propriétés de l'instance courante depuis une autre instance.
+        /// Les notifications PropertyChanged sont conservées pour actualiser les bindings.
+        /// </summary>
+        public void UpdateFrom(ModelMeta db)
+        {
+            if (db == null)
+                return;
+
+            BeginLoad();
+
+            ApplyValues(db);
+
+            EndLoad();
+        }
+
+        /// <summary>
+        /// Applique les propriétés depuis une autre instance ModelMeta.
+        /// </summary>
+        private void ApplyValues(ModelMeta source)
+        {
+            IdModel = source.IdModel;
+
+            NameData = source.NameData;
+            DescriptionModel = source.DescriptionModel;
+            ImageData = source.ImageData;
+            FilePathModel = source.FilePathModel;
+
+            ModelStatus = source.ModelStatus;
+
+            PartCount = source.PartCount;
+            RequirementCount = source.RequirementCount;
+
+            ResponsibleEngineer = source.ResponsibleEngineer;
+            SoftwareVersion = source.SoftwareVersion;
+
+            IsLocked = source.IsLocked;
+
+            OptionMM1 = source.OptionMM1;
+            OptionMM2 = source.OptionMM2;
+
+            LastModified = source.LastModified;
+            CreatedAtmodel = source.CreatedAtmodel;
         }
 
         private void BeginLoad()
@@ -213,6 +243,6 @@ namespace Toltech.App.Models
         }
 
         #endregion
-  
+
     }
 }

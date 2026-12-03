@@ -17,7 +17,8 @@ namespace Toltech.App.Views
 
             // Liste des densités générée depuis l'enum : à assigner AVANT le DataContext.
             DensityUnitComboBox.ItemsSource = UnitOptions.Of<SupportedDensityUnit>(u => u.Symbol());
-            LanguageComboBox.ItemsSource = LanguageOptions.Of<SupportedLanguage>(u => u.DisplayName());
+            LanguageComboBox.ItemsSource = LanguageOptions.Build();
+            LanguageComboBox.SelectedValue = LanguageManager.CurrentLanguage;
 
             // Les bindings lisent l'état initial ici.
             DataContext = _draft;

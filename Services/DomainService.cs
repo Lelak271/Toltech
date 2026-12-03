@@ -1,12 +1,13 @@
 ﻿using System.IO;
+using System.Windows.Media.Imaging;
+using CommunityToolkit.Mvvm.Messaging;
 using Toltech.App.Models;
 using Toltech.App.Services.Logging;
 using Toltech.App.Services.Notification;
 using Toltech.App.ToltechCalculation.Helpers;
 using Toltech.App.Utilities;
 using Toltech.App.Utilities.Result;
-using static Toltech.App.Services.EventsManager;
-using System.Windows.Media.Imaging;
+using Toltech.Solver.Contracts;
 
 namespace Toltech.App.Services
 {
@@ -17,6 +18,8 @@ namespace Toltech.App.Services
     /// </summary>
     public class DomainService
     {
+        protected IMessenger _messenger { get; }
+
         private readonly INotificationService _notificationService;
         private readonly ILoggerService _logger;
 
@@ -27,12 +30,14 @@ namespace Toltech.App.Services
             DatabaseService databaseService,
             MetaModelDatabaseService dbModelService,
             ComputeValidationService computeValidationService,
+            IMessenger messenger,
             ILoggerService loggerService
             )
         {
             _databaseService = databaseService;
             _dbModelService = dbModelService;
             _computeValidationService = computeValidationService;
+            _messenger = messenger;
             _logger = loggerService;
 
             _notificationService = App.NotificationService;
@@ -40,78 +45,76 @@ namespace Toltech.App.Services
 
         #region Service ModelData
 
-        public async Task<Result<PartWithDatasResult>> CreatePartAndDatasAsync(string nomPiece)
+        // Contact par défaut : à l'origine, direction Z
+        private static Contact DefaultContact(LinkageType type) => new(type, 0, 0, 0, 0, 0, 1);
+
+        private static ModelData ToModelData(Contact c, int partId) => new()
         {
-            try
-            {
-                if (!ModelValidationHelper.CheckModelActif(false))
-                    return Result<PartWithDatasResult>.Failure("No active model.", ErrorCode.NoActiveModel);
+            Linkage = c.Type,
+            CoordX = c.X,
+            CoordY = c.Y,
+            CoordZ = c.Z,
+            CoordU = c.U,
+            CoordV = c.V,
+            CoordW = c.W,
+            OriginePartId = 0,
+            ExtremitePartId = partId,
+            Active = true,
+            Model = NewName(c.Type)
+        };
 
-                if (NameValidationHelper.NamingValidation(nomPiece).IsFailure)
-                    return Result<PartWithDatasResult>.Failure("Nom de pièce invalide.", ErrorCode.Unknown);
+        // Point d'entrée unique : validation + création + insertion
+        private async Task<List<ModelData>> InsertContactsAsync(IEnumerable<Contact> contacts, int partId)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partId);
 
-                // 1. vérification existence
-                if (await _databaseService.IsNamePartExisteAsync(nomPiece))
-                    return Result<PartWithDatasResult>.Failure("Le nom de la pièce existe déjà dans la base.", ErrorCode.Unknown);
-
-                // 2. création part
-                var newPart = await InsertPartAsync(nomPiece);
-
-                var datas = await AddDataOfPartExtremiteAsync(newPart.Id, 6);
-
-                _ = _notificationService.ShowNotifAsync($"Pièce \"{nomPiece}\" ajoutée avec succès !", false);
-
-
-                return Result<PartWithDatasResult>.Success(new PartWithDatasResult
-                {
-                    Part = newPart,
-                    Datas = datas
-                });
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError("CreatePartAndDatas failed", "", ex);
-                return Result<PartWithDatasResult>.Failure("Une erreur est survenue lors de la création de la pièce et des données.", ErrorCode.Unknown);
-            }
+            var datas = contacts.Select(c => ToModelData(c, partId)).ToList();
+            await _databaseService.InsertRangeAsync(datas);
+            return datas;
         }
 
-        public async Task<Result<ModelData>> CreateDataAsync(int idPartActif)
+        /// <summary>
+        /// 
+        /// </summary>
+        public async Task<Result<ModelData>> CreateLinkageAsync(
+            int idPartActif, LinkageType linkage = LinkageType.PointContact)
         {
             if (!ModelValidationHelper.CheckModelActif(false))
                 return Result<ModelData>.Failure("No active model.", ErrorCode.NoActiveModel);
 
-            bool isExist = await _databaseService.PartExistsByIdAsync(idPartActif);
-
-            if (!isExist)
+            if (!await _databaseService.PartExistsByIdAsync(idPartActif))
                 return Result<ModelData>.Failure("Pas de pièce valide à la création.", ErrorCode.InvalidInput);
+
             try
             {
-                var newDatas = await AddDataOfPartExtremiteAsync(idPartActif, 1);
-
-                var firstData = newDatas.FirstOrDefault();
-
-                if (firstData == null)
-                    return null;
+                var created = (await InsertContactsAsync([DefaultContact(linkage)], idPartActif)).Single();
 
                 var data = new ModelData();
-                data.LoadFromDb(firstData);
+                data.LoadFromDb(created);
 
-                _logger.LogInfo($"Created of linkage '{data.Model}' successfully");
+                _messenger.Send(DataChangedMessage.Single(CrudOperation.Added, created));
+                _logger.LogInfo($"Created linkage '{data.Model}' successfully");
 
                 return Result<ModelData>.Success(data);
             }
             catch (Exception ex)
             {
                 _logger.LogError("CreateData failed", "", ex);
-                return Result<ModelData>.Failure("Une erreur est survenue lors de la création de la donnée.", ErrorCode.Unknown);
+                return Result<ModelData>.Failure(
+                    "Une erreur est survenue lors de la création de la donnée.", ErrorCode.Unknown);
             }
         }
 
         public Task<Result> DeleteDataAsync(ModelData data)
         {
-            return DeleteDataAsync(new[] { data });
+            return DeleteDatasCoreAsync(new[] { data });
         }
-        public async Task<Result> DeleteDataAsync(IEnumerable<ModelData> datas)
+        public Task<Result> DeleteDatasAsync(IEnumerable<ModelData> datas)
+        {
+            return DeleteDatasCoreAsync(datas);
+        }
+
+        private async Task<Result> DeleteDatasCoreAsync(IEnumerable<ModelData> datas)
         {
             try
             {
@@ -130,6 +133,9 @@ namespace Toltech.App.Services
 
                 // 2. suppression atomique
                 await _databaseService.DeleteRangeAsync(existingDatas);
+
+                _messenger.Send(DataChangedMessage.ManyIds(
+                       CrudOperation.Deleted, ids));
 
                 if (ids.Count > 1)
                 {
@@ -201,11 +207,12 @@ namespace Toltech.App.Services
         /// </summary>
         public async Task<Result<PartWithDatasResult>> DeletePartWithDatasByIdAsync(int idPart)
         {
-            var result = await DeletePartsWithDatasByIdsAsync(new List<int> { idPart });
+            var result = await DeletePartsWithDatasByIdsCoreAsync(new List<int> { idPart });
             if (result.IsFailure) return Result<PartWithDatasResult>.Failure(result.Error);
 
 
             var single = result.Value.FirstOrDefault();
+
             return single is not null
                 ? Result<PartWithDatasResult>.Success(single)
                 : Result<PartWithDatasResult>.Failure("Part introuvable.", ErrorCode.NotFound);
@@ -216,6 +223,16 @@ namespace Toltech.App.Services
         /// Retourne les données de chaque part avant suppression.
         /// </summary>
         public async Task<Result<IReadOnlyList<PartWithDatasResult>>> DeletePartsWithDatasByIdsAsync(
+            IReadOnlyList<int> idParts)
+        {
+            return await DeletePartsWithDatasByIdsCoreAsync(idParts);
+        }
+
+        /// <summary>
+        /// Supprime une collection de parts et leurs données associées en une seule transaction.
+        /// Retourne les données de chaque part avant suppression.
+        /// </summary>
+        private async Task<Result<IReadOnlyList<PartWithDatasResult>>> DeletePartsWithDatasByIdsCoreAsync(
             IReadOnlyList<int> idParts)
         {
             try
@@ -255,6 +272,19 @@ namespace Toltech.App.Services
                         $"Deleted part '{results.First().Part.NamePart}' - Id: {results.First().Part.Id} successfully");
                 }
 
+                _messenger.Send(PartChangedMessage.Many(
+                    CrudOperation.Deleted, idParts));
+
+                List<int> dataIds = results
+                    .SelectMany(r => r.Datas)
+                    .Select(d => d.Id)
+                    .ToList();
+
+                _messenger.Send(
+                    DataChangedMessage.ManyIds(
+                        CrudOperation.Deleted,
+                        dataIds));
+
                 // 3. Notification
                 var label = idParts.Count == 1
                     ? $"Données supprimées pour la pièce {idParts[0]}."
@@ -271,6 +301,7 @@ namespace Toltech.App.Services
                     "Une erreur est survenue lors de la suppression.", ErrorCode.Unknown);
             }
         }
+
 
         public async Task<Result<string?>> GetPartNameByIdAsync(int idPart)
         {
@@ -308,6 +339,9 @@ namespace Toltech.App.Services
                     d.ClearDirty();
                     d.ClearSaving();
                 }
+
+                _messenger.Send(DataChangedMessage.Many(
+                    CrudOperation.Updated, toSave));
 
                 if (toSave.Count > 1)
                 {
@@ -447,26 +481,6 @@ namespace Toltech.App.Services
             }
         }
 
-        public async Task<Result<List<Part>>> UpdateFixedPartAsync(Part part)
-        {
-            try
-            {
-                if (part == null)
-                    return Result<List<Part>>.Failure("Part is null. Impossible d'enregistrer la pièce fixe.", ErrorCode.Unknown);
-
-                var result = await _databaseService.SetFixedPartAsync(part);
-
-                _logger.LogInfo($"Update of fixed part in {part.NamePart} completed successfully");
-
-                return Result<List<Part>>.Success(result);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError("UpdateFixedPart failed", "", ex);
-                return Result<List<Part>>.Failure("Error UpdateFixedPartAsync", ErrorCode.Unknown);
-            }
-        }
-
         public async Task<Result<Part?>> GetFixedPartAsync()
         {
             try
@@ -479,6 +493,7 @@ namespace Toltech.App.Services
                 _logger.LogError("GetFixedPart failed", "", ex);
                 return Result<Part?>.Failure("Une erreur est survenue lors de la récupération du Part fixé.", ErrorCode.Unknown);
             }
+
         }
 
         public async Task ToggleActiveModelDataByIdAsync(int modelDataId)
@@ -504,51 +519,140 @@ namespace Toltech.App.Services
             }
         }
 
-        #region Helper Methods
-        private async Task<List<ModelData>> AddDataOfPartExtremiteAsync(int partId, int count)
+        public Task<Result<PartWithDatasResult>> CreatePartAndIsoTemplateAsync(
+            string nomPiece, LinkagesTemplate template) =>
+             CreatePartWithTemplateAsync(nomPiece, template);
+      
+
+        #region Helper Methods for template Isostatic models
+
+        private async Task<Result<PartWithDatasResult>> CreatePartWithTemplateAsync(
+                 string nomPiece, LinkagesTemplate template)
         {
-            if (partId <= 0)
-                throw new ArgumentException(nameof(partId));
+            try
+            {
+                if (!ModelValidationHelper.CheckModelActif(false))
+                    return Result<PartWithDatasResult>.Failure("No active model.", ErrorCode.NoActiveModel);
 
-            if (count <= 0)
-                throw new ArgumentException(nameof(count));
+                if (NameValidationHelper.NamingValidation(nomPiece).IsFailure)
+                    return Result<PartWithDatasResult>.Failure("Nom de pièce invalide.", ErrorCode.Unknown);
 
-            var datas = CreateDefaultModelDatas(partId, count);
+                if (await _databaseService.IsNamePartExisteAsync(nomPiece))
+                    return Result<PartWithDatasResult>.Failure("Le nom de la pièce existe déjà dans la base.", ErrorCode.Unknown);
 
+                var newPart = await InsertPartAsync(nomPiece);
+                var datas = await InsertIsostaticAsync(template, newPart.Id);
+
+                _messenger.Send(DataChangedMessage.Many(CrudOperation.Added, datas));
+                _ = _notificationService.ShowNotifAsync($"Pièce \"{nomPiece}\" ajoutée avec succès !", false);
+
+                return Result<PartWithDatasResult>.Success(new PartWithDatasResult
+                {
+                    Part = newPart,
+                    Datas = datas
+                });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError($"CreatePartWithTemplate failed ({template})", "", ex);
+                return Result<PartWithDatasResult>.Failure(
+                    "Une erreur est survenue lors de la création de la pièce et des données.", ErrorCode.Unknown);
+            }
+        }
+
+        private async Task<List<ModelData>> InsertIsostaticAsync(LinkagesTemplate template, int partId)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(partId);
+
+            var datas = CreateIsostatic(template, partId);
             await _databaseService.InsertRangeAsync(datas);
-
             return datas;
         }
 
-        private static List<ModelData> CreateDefaultModelDatas(int partId, int count)
+        public enum LinkagesTemplate
         {
-            var result = new List<ModelData>(count);
-
-            for (int i = 0; i < count; i++)
-            {
-                string randomName = $"PO_{Guid.NewGuid().ToString("N")[..6]}";
-
-                bool useRandom = true;
-                result.Add(new ModelData
-                {
-                    CoordX = useRandom ? Random.Shared.Next(-300, 301) : 0,
-                    CoordY = useRandom ? Random.Shared.Next(-300, 301) : 0,
-                    CoordZ = useRandom ? Random.Shared.Next(-300, 301) : 0,
-
-                    CoordU = useRandom ? Random.Shared.Next(-300, 301) : 1,
-                    CoordV = useRandom ? Random.Shared.Next(-300, 301) : 0,
-                    CoordW = useRandom ? Random.Shared.Next(-300, 301) : 0,
-
-                    OriginePartId = 0,
-                    ExtremitePartId = partId,
-
-                    Active = true,
-                    Model = randomName
-                });
-            }
-
-            return result;
+            PlaneLinePoint,
+            PlaneCentringLocating,
+            SixContacts,
+            DoubleLA,
+            Encastrement
         }
+
+        private readonly record struct Contact(
+            LinkageType Type, int X, int Y, int Z, int U, int V, int W);
+
+        private static readonly Dictionary<LinkagesTemplate, Contact[]> Templates = new()
+        {
+            [LinkagesTemplate.PlaneLinePoint] = new[]
+            {
+                  new Contact(LinkageType.PlanarContact,  0, 0, 0,  0, 0, 1),
+                 new Contact(LinkageType.LinearContact,   0, 0, 0,  0, 1, 0),
+                 new Contact(LinkageType.PointContact,   0,  0, 0,  1, 0, 0),
+             },
+            [LinkagesTemplate.PlaneCentringLocating] = new[]
+            {
+                  new Contact(LinkageType.PlanarContact,  0, 0, 0,  0, 0, 1),
+                 new Contact(LinkageType.AnnularContact,    0, 0, 0,  0, 1, 0),
+                 new Contact(LinkageType.PointContact,   0,  0, 0,  1, 0, 0),
+             },
+            [LinkagesTemplate.SixContacts] = new[]
+            {
+                  new Contact(LinkageType.PointContact,  0, 0, 0,  0, 0, 1),
+                 new Contact(LinkageType.PointContact,    0, 0, 0,  0, 1, 0),
+                 new Contact(LinkageType.PointContact,   0,  0, 0,  1, 0, 0),
+                  new Contact(LinkageType.PointContact,  100, 0, 0,  0, 1, 0),
+                 new Contact(LinkageType.PointContact,    0, 100, 0,  0, 0, 1),
+                 new Contact(LinkageType.PointContact,   100,  0, 0,  0, 0, 1),
+             },
+            [LinkagesTemplate.DoubleLA] = new[]
+            {
+                  new Contact(LinkageType.AnnularContact,  -100, -100, 0,  0, 0, 1),
+                 new Contact(LinkageType.AnnularContact,   100, -100, 0,  0, 1, 0),
+                 new Contact(LinkageType.PointContact,   -100,    0, 0,  1, 0, 0),
+                 new Contact(LinkageType.PointContact,   -100,    0, 0,  1, 0, 0),
+             },
+
+            [LinkagesTemplate.Encastrement] = new[]
+            {
+              new Contact(LinkageType.FixedContact, 0, 0, 0, 0, 0, 1),
+            },
+        };
+
+        private static string NewName(LinkageType type)
+        {
+            string prefix = type switch
+            {
+                LinkageType.PointContact => "PO",
+                LinkageType.LinearContact => "LINE",
+                LinkageType.AnnularContact => "ANN",
+                LinkageType.PlanarContact => "PLA",
+                LinkageType.RevoluteContact => "REV",
+                LinkageType.PrismaticContact => "PRI",
+                LinkageType.CylindricalContact => "CYL",
+                LinkageType.SphericalContact => "SPH",
+                LinkageType.FixedContact => "FIX",
+                LinkageType.Requirement => "REQ",
+                _ => "LNK"
+            };
+
+            return $"{prefix}_{Guid.NewGuid().ToString("N")[..6]}";
+        }
+
+        private static List<ModelData> CreateIsostatic(LinkagesTemplate template, int partId) =>
+            Templates[template].Select(c => new ModelData
+            {
+                Linkage = c.Type,
+                CoordX = c.X,
+                CoordY = c.Y,
+                CoordZ = c.Z,
+                CoordU = c.U,
+                CoordV = c.V,
+                CoordW = c.W,
+                OriginePartId = 0,
+                ExtremitePartId = partId,
+                Active = true,
+                Model = NewName(c.Type)
+            }).ToList();
 
         #endregion
 
@@ -601,6 +705,10 @@ namespace Toltech.App.Services
                 // 3. mapping métier → UI model
                 var uiModel = new Requirements();
                 uiModel.LoadFromDb(newRequirement);
+
+                _messenger.Send(RequirementChangedMessage.Single(
+                     CrudOperation.Added, uiModel));
+
 
                 // 4. notification
                 _ = _notificationService.ShowNotifAsync($"Exigence \"{nomRequirement}\" ajoutée avec succès !", false);
@@ -664,6 +772,9 @@ namespace Toltech.App.Services
                     req.ClearSaving();
                 }
 
+                _messenger.Send(RequirementChangedMessage.Many(
+                    CrudOperation.Updated, toSave));
+
                 if (toSave.Count == 1)
                 {
                     _logger.LogInfo($"Updated of requirement '{toSave.First().NameReq}' completed successfully");
@@ -726,10 +837,10 @@ namespace Toltech.App.Services
 
         public Task<Result> DeleteRequirementAsync(Requirements req)
         {
-            return DeleteRequirementAsync(new[] { req });
+            return DeleteRequirementCoreAsync(new[] { req });
         }
 
-        public async Task<Result> DeleteRequirementAsync(IEnumerable<Requirements> reqs)
+        private async Task<Result> DeleteRequirementCoreAsync(IEnumerable<Requirements> reqs)
         {
             try
             {
@@ -739,6 +850,9 @@ namespace Toltech.App.Services
                     return Result.Failure("Exigence invalide.", ErrorCode.InvalidInput);
 
                 await _databaseService.DeleteRangeAsync(list);
+
+                _messenger.Send(RequirementChangedMessage.Many(
+                    CrudOperation.Deleted, reqs.ToList()));
 
                 if (list.Count == 1)
                 {
@@ -801,7 +915,7 @@ namespace Toltech.App.Services
             if (req == null)
                 return Result.Failure("Exigence introuvable.", ErrorCode.NotFound);
 
-            return await DeleteRequirementAsync(new[] { req });
+            return await DeleteRequirementCoreAsync(new[] { req });
         }
 
         /// <summary>
@@ -840,11 +954,7 @@ namespace Toltech.App.Services
         /// <returns></returns>
         private async Task NotifyModelOpen(string path)
         {
-
-            await EventsManager.RaiseModelOpenedAsync(new ModelOpenedEvent
-            {
-                Path = path,
-            });
+            _messenger.Send(new ModelOpenedMessage(path));
         }
         public async Task<Result> CreateModelAsync(string modelName)
         {
@@ -1140,6 +1250,8 @@ namespace Toltech.App.Services
                 meta.ClearSaving();
                 _logger.LogInfo($"Model '{meta.NameData}' saved successfully");
 
+                _messenger.Send(ModelMetaChangedMessage.Single(CrudOperation.Updated, meta));
+
                 return Result.Success();
             }
             catch (Exception ex)
@@ -1183,20 +1295,56 @@ namespace Toltech.App.Services
         #region Service Part
 
         /// <summary>
-        /// Create new Part
-        /// TO DO : Create Batch function for multiple add part
+        /// Create new Parts (batch insertion).
         /// </summary>
-        /// <param name="newPart"></param>
-        /// <returns></returns>
+        /// <param name="newParts">Parts to insert.</param>
+        /// <returns>List of inserted Part IDs.</returns>
+        private async Task<List<int>> InsertPartsCoreAsync(List<Part> newParts)
+        {
+            if (newParts == null || newParts.Count == 0)
+                return new List<int>();
+
+            // Resolve unique names for each Part.
+            foreach (var part in newParts)
+            {
+                await ResolveUniqueNamesAsync(
+                    part,
+                    _databaseService.NumberOfNamePartAsync);
+            }
+
+            // Insert all Parts into the database.
+            await _databaseService.InsertRangeAsync(newParts);
+
+            // Collect inserted IDs.
+            List<int> partIds = newParts
+                .Select(p => p.Id)
+                .ToList();
+
+            // Notify subscribers.
+            _messenger.Send(
+                PartChangedMessage.Many(
+                    CrudOperation.Added,
+                    newParts));
+
+            return partIds;
+        }
+
+        public async Task<List<int>> InsertPartsAsync(List<Part> newParts)
+        {
+            var partIds = await InsertPartsCoreAsync(newParts);
+            return partIds;
+        }
+
+        /// <summary>
+        /// Create a new Part.
+        /// </summary>
         public async Task<int> InsertPartAsync(Part newPart)
         {
-            if (newPart == null) newPart = CreateDefaultPart("");
+            newPart ??= CreateDefaultPart("");
 
-            var renamed = await ResolveUniqueNamesAsync(newPart, _databaseService.NumberOfNamePartAsync);
+            List<int> partIds = await InsertPartsCoreAsync(new List<Part> { newPart });
 
-            await _databaseService.InsertAsync(newPart);
-
-            return newPart.Id;
+            return partIds.First();
         }
 
         /// <summary>
@@ -1254,6 +1402,30 @@ namespace Toltech.App.Services
             return await UpdatePartsAsync(new[] { part });
         }
 
+        public async Task<Result<List<Part>>> UpdateFixedPartAsync(Part part)
+        {
+            try
+            {
+                if (part == null)
+                    return Result<List<Part>>.Failure("Part is null. Impossible d'enregistrer la pièce fixe.", ErrorCode.Unknown);
+
+                var result = await _databaseService.SetFixedPartAsync(part);
+
+                _messenger.Send(PartChangedMessage.Many(
+                    CrudOperation.Updated,
+                    result.ToList()));
+
+                _logger.LogInfo($"Update of fixed part in {part.NamePart} completed successfully");
+
+                return Result<List<Part>>.Success(result);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError("UpdateFixedPart failed", "", ex);
+                return Result<List<Part>>.Failure("Error UpdateFixedPartAsync", ErrorCode.Unknown);
+            }
+        }
+
         /// <summary>
         /// Update multiple Parts
         /// </summary>
@@ -1285,6 +1457,9 @@ namespace Toltech.App.Services
                 // Reset uniquement après succès global
                 foreach (var part in parts)
                     part.ClearDirty();
+
+                _messenger.Send(PartChangedMessage.Many(
+                    CrudOperation.Updated, parts.ToList()));
 
                 return Result.Success();
             }
@@ -1326,7 +1501,7 @@ namespace Toltech.App.Services
             }
         }
 
-        public async Task<Result> ToggleActivePartByIdAsync(int idPart)
+        public async Task<Result> SetActivePartByIdAsync(int idPart)
         {
             try
             {
@@ -1338,7 +1513,7 @@ namespace Toltech.App.Services
                 if (!partResult.IsSuccess || partResult.Value == null)
                     return Result.Failure("Pièce introuvable.", ErrorCode.NotFound);
 
-                await SetActivePart_PartAsync(partResult.Value);
+                await SetActivePartAsync(partResult.Value);
 
                 return Result.Success();
             }
@@ -1366,11 +1541,15 @@ namespace Toltech.App.Services
                 return Result<List<Part>>.Failure("Erreur lors du chargement des pièces.", ErrorCode.Unknown);
             }
         }
-        public async Task<Result> SetActivePart_PartAsync(Part part)
+        public async Task<Result> SetActivePartAsync(Part part)
         {
             try
             {
                 await _databaseService.SetActivePart_PartAsync(part);
+
+                _messenger.Send(PartChangedMessage.Single(
+                        CrudOperation.Updated, part));
+
                 _logger.LogInfo($"Fixed part changed to '{part.NamePart}' - ID: {part.Id}");
                 return Result.Success();
             }

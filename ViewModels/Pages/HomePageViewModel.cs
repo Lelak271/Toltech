@@ -1,11 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Toltech.App;
-
-namespace Toltech.App.ViewModels
+﻿namespace Toltech.App.ViewModels
 {
 
     public class HomePageViewModel : BaseViewModel

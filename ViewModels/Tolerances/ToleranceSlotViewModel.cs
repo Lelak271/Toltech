@@ -2,7 +2,7 @@
 using System.Linq.Expressions;
 using Toltech.App.Models;
 using Toltech.App.Services;
-using static Toltech.App.Services.EventsManager;
+
 
 namespace Toltech.App.ViewModels
 {

@@ -3,7 +3,7 @@ using System.Windows.Controls;
 using Toltech.App.Front;
 using Toltech.App.Services;
 using Toltech.App.ViewModels;
-using static Toltech.App.Services.EventsManager;
+
 using Toltech.App.Resources;
 using System.Windows.Data;
 

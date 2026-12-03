@@ -105,6 +105,24 @@
 	<None Remove="Asset\Graphe.png" />
 	<None Remove="Asset\HyperstatismeLogo.png" />
 	<None Remove="Asset\HyperstatismeLogo2.png" />
+	<None Remove="Asset\Icons\Linkages\appuiPlan_AxeDansLePlan.svg" />
+	<None Remove="Asset\Icons\Linkages\encastrement_AxeDansLePlan.svg" />
+	<None Remove="Asset\Icons\Linkages\glissiere_AxeDansLePlan.svg" />
+	<None Remove="Asset\Icons\Linkages\glissiere_AxeVersObservateur.svg" />
+	<None Remove="Asset\Icons\Linkages\helicoidale_AxeDansLePlan.svg" />
+	<None Remove="Asset\Icons\Linkages\helicoidale_AxeVersObservateur.svg" />
+	<None Remove="Asset\Icons\Linkages\lineaireAnnulaire_AxeDansLePlan.svg" />
+	<None Remove="Asset\Icons\Linkages\lineaireAnnulaire_AxeVersObservateur.svg" />
+	<None Remove="Asset\Icons\Linkages\lineaireRectiligne_AxeDansLePlan.svg" />
+	<None Remove="Asset\Icons\Linkages\lineaireRectiligne_AxeVersObservateur.svg" />
+	<None Remove="Asset\Icons\Linkages\pivotGlissant_AxeDansLePlan.svg" />
+	<None Remove="Asset\Icons\Linkages\pivotGlissant_AxeVersObservateur.svg" />
+	<None Remove="Asset\Icons\Linkages\pivot_AxeDansLePlan.svg" />
+	<None Remove="Asset\Icons\Linkages\pivot_AxeVersObservateur.svg" />
+	<None Remove="Asset\Icons\Linkages\ponctuelle_AxeDansLePlan.svg" />
+	<None Remove="Asset\Icons\Linkages\rotuleDoigt_AxeDansLePlan.svg" />
+	<None Remove="Asset\Icons\Linkages\rotule_AxeDansLePlan.svg" />
+	<None Remove="Asset\Icons\Other\Engrenage.svg" />
 	<None Remove="Asset\ImageEmptyDatas.jpg" />
 	<None Remove="Asset\ImageEmptyDatas.png" />
 	<None Remove="Asset\ImageEmptyModels.png" />
@@ -212,7 +230,7 @@
 	<Resource Include="Asset\eyeshow.png">
 	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
 	</Resource>
-	<Resource Include="Asset\Flags\en.png">
+	<Resource Include="Asset\Flags\gb.png">
 	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
 	</Resource>
 	<Resource Include="Asset\Flags\fr.png">
@@ -237,6 +255,60 @@
 	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
 	</Resource>
 	<Resource Include="Asset\HyperstatismeLogo2.png">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\appuiPlan_AxeDansLePlan.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\encastrement_AxeDansLePlan.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\glissiere_AxeDansLePlan.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\glissiere_AxeVersObservateur.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\helicoidale_AxeDansLePlan.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\helicoidale_AxeVersObservateur.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\lineaireAnnulaire_AxeDansLePlan.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\lineaireAnnulaire_AxeVersObservateur.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\lineaireRectiligne_AxeDansLePlan.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\lineaireRectiligne_AxeVersObservateur.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\pivotGlissant_AxeDansLePlan.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\pivotGlissant_AxeVersObservateur.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\pivot_AxeDansLePlan.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\pivot_AxeVersObservateur.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\ponctuelle_AxeDansLePlan.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\rotuleDoigt_AxeDansLePlan.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Linkages\rotule_AxeDansLePlan.svg">
+	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
+	</Resource>
+	<Resource Include="Asset\Icons\Other\Engrenage.svg">
 	  <CopyToOutputDirectory>Never</CopyToOutputDirectory>
 	</Resource>
 	<Resource Include="Asset\ImageEmptyDatas.png">
@@ -297,13 +369,16 @@
 
   <ItemGroup>
 	<PackageReference Include="ClosedXML" Version="0.105.0" />
+	<PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
 	<PackageReference Include="Dragablz" Version="0.0.3.234" />
 	<PackageReference Include="Extended.Wpf.Toolkit" Version="5.0.0" />
 	<PackageReference Include="HelixToolkit.Wpf" Version="2.27.3" />
 	<PackageReference Include="LiveCharts.Wpf" Version="0.9.7" />
 	<PackageReference Include="LiveChartsCore.SkiaSharpView.WPF" Version="2.0.0-rc5.4" />
 	<PackageReference Include="Microsoft.VisualStudio.VsixColorCompiler" Version="17.0.31709.430" />
+	<PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
 	<PackageReference Include="QuickGraphCore" Version="1.0.0" />
+	<PackageReference Include="SharpVectors.Wpf" Version="1.8.6" />
 	<PackageReference Include="sqlite-net-pcl" Version="1.11.285" />
 	<PackageReference Include="MathNet.Numerics" Version="5.0.0" />
 	<PackageReference Include="Westermo.GraphX.Controls" Version="3.1.0" />

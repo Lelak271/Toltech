@@ -735,4 +735,10 @@
   <data name="SelectPointInCAD" xml:space="preserve">
     <value>Sélectionner un point dans la CAO</value>
   </data>
+  <data name="TreeOfModel" xml:space="preserve">
+    <value> Arborescence du modèle</value>
+  </data>
+  <data name="CreateLinkage" xml:space="preserve">
+    <value>Créer une liaison</value>
+  </data>
 </root>

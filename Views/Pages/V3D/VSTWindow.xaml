@@ -5,13 +5,14 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:helix="http://helix-toolkit.org/wpf"
              xmlns:sys="clr-namespace:System;assembly=mscorlib"
-             xmlns:vm="clr-namespace:Toltech.App.ViewModels"
              xmlns:local="clr-namespace:Toltech.App.Views"
              xmlns:obj="clr-namespace:Toltech.App.Utilities.Object3D"
              xmlns:conv="clr-namespace:Toltech.App.Converters"
              mc:Ignorable="d"
              Height="AUTO" Width="AUTO"
-             >
+             xmlns:vm="clr-namespace:Toltech.App.ViewModels"
+             d:DataContext="{d:DesignInstance vm:V3DViewModel,
+                                 IsDesignTimeCreatable=False}">
 
     <UserControl.Resources>
         <conv:IdToNameConverter  x:Key="IdToNameConverter"/>

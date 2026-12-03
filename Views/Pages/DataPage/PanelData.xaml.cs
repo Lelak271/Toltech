@@ -1,27 +1,38 @@
 ﻿using System.Collections.ObjectModel;
-using System.Globalization;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Toltech.App.Models;
+using Toltech.App.Resources;
 using Toltech.App.Services;
 using Toltech.App.Services.CAD;
 using Toltech.App.Utilities;
 using Toltech.App.ViewModels;
 using Toltech.Cad.Model;
 using Toltech.Solver.Contracts;
-using static Toltech.App.Models.NodesDefinition;
-using static Toltech.App.Services.EventsManager;
-using Toltech.App.Resources;
-using System.Windows.Data;
+
 
 namespace Toltech.App.FrontEnd.Controls
 {
     /// <summary>
     /// Contrôle affichant une ligne ModelData dans la liste.
     /// </summary>
-    public sealed partial class PanelData : UserControl
+    public sealed partial class PanelData : UserControl, INotifyPropertyChanged
     {
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+
+        private void NotifyPropertyChanged(string propertyName)
+        {
+            PropertyChanged?.Invoke(
+                this,
+                new PropertyChangedEventArgs(propertyName));
+        }
+
         // Contrôleur de sélection CAO : créé au Loaded, libéré au Unloaded
         // (un contrôle WPF peut être déchargé puis réaffiché).
         private CadSelectionController? _cadSelectionController;
@@ -38,47 +49,53 @@ namespace Toltech.App.FrontEnd.Controls
             Loaded += OnLoaded;
         }
 
-        private void InitializeAvailableLinkageTypes()
-        {
-            if (AvailableLinkageTypes.Count > 0)
-                return;
-
-            foreach (LinkageType type in Enum.GetValues<LinkageType>())
-            {
-                if (type == LinkageType.Requirement)
-                    continue;
-
-                AvailableLinkageTypes.Add(new LinkageTypeItem
-                {
-                    Value = type
-                });
-            }
-        }
-
         public ObservableCollection<Part> AvailableParts { get; } = new();
 
         private static void OnParentViewModelChanged(
-                                DependencyObject d,
-                                DependencyPropertyChangedEventArgs e)
+            DependencyObject d,
+            DependencyPropertyChangedEventArgs e)
         {
             if (d is PanelData control)
+            {
                 control.UpdateAvailableParts();
+                control.NotifyPropertyChanged(nameof(ExtremitePart));
+            }
         }
 
         private void UpdateAvailableParts()
         {
-            AvailableParts.Clear();
-
-            if (ParentViewModel?.Parts == null)
-                return;
-
-            foreach (var part in ParentViewModel.Parts)
+            var source = ParentViewModel?.Parts;
+            if (source == null)
             {
-                if (Data == null || part.Id != Data.ExtremitePartId)
-                    AvailableParts.Add(part);
+                AvailableParts.Clear();
+                return;
+            }
+
+            // Liste attendue : toutes les pièces sauf l'extrémité courante
+            var wanted = source
+                .Where(p => Data == null || p.Id != Data.ExtremitePartId)
+                .ToList();
+
+            // 1) Retire ce qui ne doit plus être là
+            for (int i = AvailableParts.Count - 1; i >= 0; i--)
+            {
+                if (!wanted.Contains(AvailableParts[i]))
+                    AvailableParts.RemoveAt(i);
+            }
+
+            // 2) Ajoute / replace pour respecter l'ordre de la source (tri par nom)
+            for (int i = 0; i < wanted.Count; i++)
+            {
+                if (i < AvailableParts.Count && ReferenceEquals(AvailableParts[i], wanted[i]))
+                    continue;
+
+                int current = AvailableParts.IndexOf(wanted[i]);
+                if (current >= 0)
+                    AvailableParts.Move(current, i);
+                else
+                    AvailableParts.Insert(i, wanted[i]);
             }
         }
-
         #endregion
 
         #region Dependency properties
@@ -88,6 +105,8 @@ namespace Toltech.App.FrontEnd.Controls
             get => (DatasViewModel)GetValue(ParentViewModelProperty);
             set => SetValue(ParentViewModelProperty, value);
         }
+
+
 
         public static readonly DependencyProperty ParentViewModelProperty =
             DependencyProperty.Register(
@@ -102,7 +121,18 @@ namespace Toltech.App.FrontEnd.Controls
                 nameof(Data),
                 typeof(ModelData),
                 typeof(PanelData),
-                new PropertyMetadata(null));
+                new PropertyMetadata(null, OnDataChanged));
+
+        private static void OnDataChanged(
+            DependencyObject d,
+            DependencyPropertyChangedEventArgs e)
+        {
+            if (d is PanelData control)
+            {
+                control.UpdateAvailableParts();
+                control.NotifyPropertyChanged(nameof(ExtremitePart));
+            }
+        }
 
         public ModelData Data
         {
@@ -110,20 +140,23 @@ namespace Toltech.App.FrontEnd.Controls
             set => SetValue(DataProperty, value);
         }
 
+        public Part? ExtremitePart => ParentViewModel?.Parts?.FirstOrDefault(p => p.Id == Data?.ExtremitePartId);
+
         #endregion
 
         #region Cycle de vie
 
         private void OnLoaded(object sender, RoutedEventArgs e)
         {
-            InitializeAvailableLinkageTypes();
+            //InitializeAvailableLinkageTypes();
 
-            // -= avant += : évite les doublons si Loaded est levé plusieurs fois.
-            EventsManager.NodeChanged -= OnNodeChangedAsync;
-            EventsManager.NodeChanged += OnNodeChangedAsync;
-
-            EventsManager.PartCrud -= OnPartCrudAsync;
-            EventsManager.PartCrud += OnPartCrudAsync;
+            // FIX lier a la reqvm
+            var messenger = WeakReferenceMessenger.Default; // ou un Messenger exposé publiquement
+            if (!messenger.IsRegistered<PartChangedMessage>(this))
+            {
+                messenger.Register<PanelData, PartChangedMessage>(
+                    this, static (r, m) => r.PartCrudMessage(m));
+            }
 
             AppSettings.UnitsChanged -= OnUnitsChanged;
             AppSettings.UnitsChanged += OnUnitsChanged;
@@ -142,9 +175,8 @@ namespace Toltech.App.FrontEnd.Controls
             // Un événement maintenu par un service global (ou statique) garde une
             // référence vers ce UserControl : on se désabonne au déchargement,
             // dans le même ordre que l'abonnement.
-            EventsManager.NodeChanged -= OnNodeChangedAsync;
-            EventsManager.PartCrud -= OnPartCrudAsync;
             AppSettings.UnitsChanged -= OnUnitsChanged;
+            //PartCrud -= OnPartCrudAsync;
 
             if (_cadSelectionController is not null)
             {
@@ -158,50 +190,19 @@ namespace Toltech.App.FrontEnd.Controls
 
         #region Events
 
-        private Task OnNodeChangedAsync(NodeChangedEvent e)
-        {
-            if (e.Type != NodeType.PartNode)
-                return Task.CompletedTask;
-
-            return OnPartCrudAsync(new PartCrudEvent
-            {
-                Operation = e.Operation,
-                Source = EventSource.Tree,
-                EntityId = e.LinkedOriginalId,
-                Entity = e.Operation == CrudOperation.Updated
-                    ? new Part { Id = e.LinkedOriginalId, NamePart = e.NewName }
-                    : null
-            });
-        }
-
-        private Task OnPartCrudAsync(PartCrudEvent e)
+        private Task PartCrudMessage(PartChangedMessage e)
         {
             if (e.Operation != CrudOperation.Updated)
                 return Task.CompletedTask;
 
-            var updatedParts = e.Entities?.Any() == true
-                ? e.Entities
-                : e.Entity != null ? new List<Part> { e.Entity } : null;
-
-            if (updatedParts == null)
-                return Task.CompletedTask;
-
-            if (DataContext is not ModelData data)
-                return Task.CompletedTask;
-
             App.Current.Dispatcher.Invoke(() =>
             {
-                var extremite = updatedParts.FirstOrDefault(p => p.Id == data.ExtremitePartId);
-                if (extremite != null)
-                    Part1Text.Text = extremite.NamePart;
-
-                var origine = updatedParts.FirstOrDefault(p => p.Id == data.OriginePartId);
-                if (origine != null)
-                    Part2Text.Text = origine.NamePart;
+                UpdateAvailableParts();
             });
 
             return Task.CompletedTask;
         }
+
 
         #endregion
 
@@ -217,6 +218,7 @@ namespace Toltech.App.FrontEnd.Controls
             if (ParentViewModel is not DatasViewModel viewModel)
                 return;
 
+            // Force le Save pour que le changement de l'état IsFixed soit pris en compte immédiatement
             await viewModel.SavePanelAsync(modelData, false);
         }
 

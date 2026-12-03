@@ -1,15 +1,14 @@
 ﻿using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Toltech.App.Models;
 using Toltech.App.Services;
+using Toltech.App.Services.Logging;
 using Toltech.App.Utilities;
 using Toltech.App.ViewModels;
 using static Toltech.App.Models.NodesDefinition;
-using static Toltech.App.Services.EventsManager;
-using static Toltech.App.Utilities.TreeNodeService;
 
 
 namespace Toltech.App.Views.Controls.TreeView
@@ -20,6 +19,9 @@ namespace Toltech.App.Views.Controls.TreeView
 
         private readonly TreeNodeService _treeService;
         private readonly NodeSyncService _nodeSyncService;
+
+        public ILoggerService Logger => _mainVM.Logger;
+        public TreeNodeService TreeNodeService => _treeService;
 
 
         #region Propriétés exposées au XAML
@@ -59,7 +61,10 @@ namespace Toltech.App.Views.Controls.TreeView
             }
         }
 
-        public void SetSelectedNode(NodesDefinition node)
+        /// <summary>
+        /// 
+        /// </summary>
+        private void SetSelectedNode(NodesDefinition node)
         {
             if (_selectedNode == node) return;
             _selectedNode = node;
@@ -98,6 +103,7 @@ namespace Toltech.App.Views.Controls.TreeView
             _doubleClickedNode = node;
             OnPropertyChanged(nameof(DoubleClickedNode));
         }
+
         public record DragDropResult(
             IReadOnlyCollection<NodesDefinition> SourceNodes,
             NodesDefinition TargetNode)
@@ -158,6 +164,7 @@ namespace Toltech.App.Views.Controls.TreeView
         public ICommand DeleteRequirementFromTreeCommand { get; }
 
         public ICommand CreatePartFromTreeCommand { get; }
+        public ICommand NodeDoubleClickCommand { get; }
 
         // Indicateur interne pour éviter reentrancy
         private bool _isLoadingTreeView = false;
@@ -181,6 +188,7 @@ namespace Toltech.App.Views.Controls.TreeView
             ShowNodePropertiesCommand = new RelayCommand<NodesDefinition>(ShowNodeProperties);
             QuickAnalyzeCommand = new RelayCommand<NodesDefinition>(QuickAnalyze);
             ExportDataCommand = new RelayCommand<NodesDefinition>(ExportData);
+            NodeDoubleClickCommand = new RelayCommand<NodesDefinition>(OnNodeDoubleClickAsync);
 
             #region Datas Commands via TreeView
 
@@ -220,13 +228,20 @@ namespace Toltech.App.Views.Controls.TreeView
 
             #endregion
 
-            #region EventsManager subscription
+            #region subscription
 
             _ = LoadTreeViewDataAsync();
-            EventsManager.ModelOpened += OnModelOpened;
-            EventsManager.PartCrud += OnPartCrudAsync;
-            EventsManager.ModelDataCrud += OnModelDataCrudAsync;
-            EventsManager.RequirementCrud += OnRequirementCrudAsync;
+            Messenger.Register<TreeViewAreaV3ViewModel, ModelOpenedMessage>(
+                this, (r, m) => r.OnModelOpened(m));
+
+            Messenger.Register<TreeViewAreaV3ViewModel, PartChangedMessage>(
+                this, static (r, m) => r.OnPartChanged(m));
+
+            Messenger.Register<TreeViewAreaV3ViewModel, DataChangedMessage>(
+                this, static (r, m) => r.OnModelDataChanged(m));
+
+            Messenger.Register<TreeViewAreaV3ViewModel, RequirementChangedMessage>(
+                this, static (r, m) => r.OnRequirementChangedAsync(m));
 
             #endregion
 
@@ -234,103 +249,105 @@ namespace Toltech.App.Views.Controls.TreeView
 
         #endregion
 
+        #region Sync
+
+        private readonly SemaphoreSlim _treeLock = new(1, 1);
+
+        private async Task RunAsync(Func<Task> sync)
+        {
+            await _treeLock.WaitAsync();
+            try
+            {
+                await sync();
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[TreeVM] Erreur de synchro : {ex}");
+            }
+            finally
+            {
+                try { await LoadTreeViewDataAsync(); }   // la base fait foi, même après une erreur
+                catch (Exception ex) { Debug.WriteLine($"[TreeVM] Erreur de rechargement : {ex}"); }
+                finally { _treeLock.Release(); }
+            }
+        }
+
+        #endregion
+
 
         #region Events
+
 
         /// <summary>
         /// Ecoute les évènements et met à jour le treeview en conséquence via le TreeNodeService
         /// </summary>
         /// <param name="e"></param>
         /// <returns></returns>
-        private async Task OnPartCrudAsync(PartCrudEvent e)
+        private async Task OnPartChanged(PartChangedMessage m) => await RunAsync(async () =>
         {
-            switch (e.Operation)
+            switch (m.Operation)
             {
-                case CrudOperation.Added:
-                    await _nodeSyncService.SyncAddedAsync(e.Entity);
+                case CrudOperation.Added when m.Entities is { Count: > 0 }:
+                    await _nodeSyncService.SyncAddedAsync<Part>(entities: m.Entities);
                     break;
 
-                case CrudOperation.Deleted:
-                    // Unitaire
-                    if (e.EntityId != null)
-                        await _nodeSyncService.SyncPartDeletedAsync(e.EntityId);
-
-                    // Masse
-                    if (e.EntityIds?.Any() == true)
-                        await _nodeSyncService.SyncPartDeletedAsync(entityIds: e.EntityIds);
+                case CrudOperation.Updated when m.Entities is { Count: > 0 }:
+                    await _nodeSyncService.SyncUpdatedAsync<Part>(entities: m.Entities);
                     break;
 
-                case CrudOperation.Updated:
-                    // Unitaire
-                    if (e.Entity != null)
-                        await _nodeSyncService.SyncUpdatedAsync(e.Entity);
-
-                    // Masse
-                    if (e.Entities?.Any() == true)
-                        await _nodeSyncService.SyncUpdatedAsync(entities: e.Entities);
+                case CrudOperation.Deleted when m.PartIds.Count > 0:
+                    await _nodeSyncService.SyncPartDeletedAsync(entityIds: m.PartIds);
                     break;
             }
 
-            await LoadTreeViewDataAsync();
-        }
-        private async Task OnModelDataCrudAsync(ModelDataCrudEvent e)
+        });
+
+        private async Task OnModelDataChanged(DataChangedMessage e) => RunAsync(async () =>
         {
             switch (e.Operation)
             {
                 case CrudOperation.Added:
-                    if (e.Entities?.Any() == true)
+                    if (e.Entities is { Count: > 0 })
                         await _nodeSyncService.SyncAddedAsync(entities: e.Entities);
-                    else if (e.Entity != null)
-                        await _nodeSyncService.SyncAddedAsync(e.Entity);
-                    break;
-
-                case CrudOperation.Deleted:
-                    if (e.EntityIds?.Any() == true)
-                        await _nodeSyncService.SyncModelDataDeletedAsync(entityIds: e.EntityIds);
-                    else if (e.EntityId != null)
-                        await _nodeSyncService.SyncModelDataDeletedAsync(e.EntityId);
                     break;
 
                 case CrudOperation.Updated:
-                    if (e.Entities?.Any() == true)
+                    if (e.Entities is { Count: > 0 })
                         await _nodeSyncService.SyncUpdatedAsync(entities: e.Entities);
-                    else if (e.Entity != null)
-                        await _nodeSyncService.SyncUpdatedAsync(e.Entity);
+                    break;
+
+                case CrudOperation.Deleted:
+                    if (e.DataIds.Count > 0)
+                        await _nodeSyncService.SyncModelDataDeletedAsync(entityIds: e.DataIds);
                     break;
             }
 
-            await LoadTreeViewDataAsync();
-        }
-        private async Task OnRequirementCrudAsync(RequirementCrudEvent e)
+        });
+
+        private async Task OnRequirementChangedAsync(RequirementChangedMessage e)
         {
             switch (e.Operation)
             {
                 case CrudOperation.Added:
-                    if (e.Entities?.Any() == true)
+                    if (e.Entities is { Count: > 0 })
                         await _nodeSyncService.SyncAddedAsync(entities: e.Entities);
-                    else if (e.Entity != null)
-                        await _nodeSyncService.SyncAddedAsync(e.Entity);
-                    break;
-
-                case CrudOperation.Deleted:
-                    if (e.EntityIds?.Any() == true)
-                        await _nodeSyncService.SyncRequirementDeletedAsync(entityIds: e.EntityIds);
-                    else if (e.EntityId != null)
-                        await _nodeSyncService.SyncRequirementDeletedAsync(e.EntityId);
                     break;
 
                 case CrudOperation.Updated:
-                    if (e.Entities?.Any() == true)
+                    if (e.Entities is { Count: > 0 })
                         await _nodeSyncService.SyncUpdatedAsync(entities: e.Entities);
-                    else if (e.Entity != null)
-                        await _nodeSyncService.SyncUpdatedAsync(e.Entity);
+                    break;
+
+                case CrudOperation.Deleted:
+                    if (e.ReqIds.Count > 0)
+                        await _nodeSyncService.SyncRequirementDeletedAsync(entityIds: e.ReqIds);
                     break;
             }
 
             await LoadTreeViewDataAsync();
         }
 
-        private async Task OnModelOpened(ModelOpenedEvent e)
+        private async Task OnModelOpened(ModelOpenedMessage e)
         {
             await LoadTreeViewDataAsync();
         }
@@ -482,16 +499,17 @@ namespace Toltech.App.Views.Controls.TreeView
             await _treeService.DeleteNodeAsync(node);
             await LoadTreeViewDataAsync();
 
-            await EventsManager.RaiseNodeChangedAsync(new NodeChangedEvent
-            {
-                Type = node.Type,
-                Operation = CrudOperation.Deleted,
-                LinkedOriginalId = node.LinkedOriginalId,
-                Source = EventSource.Tree
-            });
-
+            //await RaiseNodeChangedAsync(new NodeChangedEvent
+            //{
+            //    Type = node.Type,
+            //    Operation = CrudOperation.Deleted,
+            //    LinkedOriginalId = node.LinkedOriginalId,
+            //    Source = EventSource.Tree
+            //});
+            WeakReferenceMessenger.Default.Send(
+    new NodeChangedMessage(NodeType.DataNode, CrudOperation.Deleted, node.LinkedOriginalId, node.NodeName, EventSource.Tree));
         }
-       
+
         #endregion
 
 
@@ -502,7 +520,7 @@ namespace Toltech.App.Views.Controls.TreeView
         // todo nul juste faire update
         public async Task<bool> RenameNodeAsync(NodesDefinition node, string newName)
         {
-            if (node == null )
+            if (node == null)
                 return false;
 
             if (!NameValidationHelper.TryValidateName(newName, out string errorMessage))
@@ -510,15 +528,9 @@ namespace Toltech.App.Views.Controls.TreeView
 
             await _treeService.RenameNodeAsync(node, newName);
 
-            // Publie le nœud — pas de hit DB, pas de logique métier
-            await EventsManager.RaiseNodeChangedAsync(new NodeChangedEvent
-            {
-                Type = node.Type,
-                Operation = CrudOperation.Updated,
-                LinkedOriginalId = node.LinkedOriginalId,
-                NewName = newName,
-                Source = EventSource.Tree
-            });
+            WeakReferenceMessenger.Default.Send(
+                    new NodeChangedMessage(node.Type, CrudOperation.Updated, node.LinkedOriginalId, newName, EventSource.Tree));
+
             return true;
         }
 
@@ -559,8 +571,6 @@ namespace Toltech.App.Views.Controls.TreeView
 
         #endregion
 
-
-
         private void RenameNode(NodesDefinition node)
         {
             Debug.WriteLine($"RenameNode called for {node?.NodeName}");
@@ -593,15 +603,8 @@ namespace Toltech.App.Views.Controls.TreeView
             {
                 await LoadTreeViewDataAsync();
 
-                await EventsManager.RaiseNodeChangedAsync(new NodeChangedEvent
-                {
-                    Type = dropTarget.Type,
-                    Operation = CrudOperation.Move,
-                    LinkedOriginalId = dropTarget.LinkedOriginalId,
-                    NewName = dropTarget.NodeName,
-                    Source = EventSource.Tree
-                });
-
+                Messenger.Send(new NodeDragDropMessage(nodes, dropTarget));
+                Logger.LogDebug("Messenger.Send(new NodeDragDropMessage(nodes, dropTarget));");
             }
         }
 
@@ -664,16 +667,14 @@ namespace Toltech.App.Views.Controls.TreeView
             SetDoubleClickedNode(node);
         }
 
-        /// <summary>
-        /// Dans TreeViewViewModel — wrappe l'appel service
-        /// </summary>
-        public async Task<FolderRequirementsResult> GetFolderRequirementsAsync(NodesDefinition node)
-            => await _treeService.GetFolderRequirementsAsync(node);
-        public async Task<FolderRequirementsResult> GetRequirementsOfFolderAsync(NodesDefinition node)
-            => await _treeService.GetRequirementsOfFolderAsync(node);
+        private void OnNodeDoubleClickAsync(NodesDefinition node)
+        {
+            if (node is null) return;
 
+            Messenger.Send(
+       new NodeDoubleClickedMessage(node.Type, node.LinkedOriginalId, EventSource.Tree, node.Id));
 
-
+        }
 
     }
 }

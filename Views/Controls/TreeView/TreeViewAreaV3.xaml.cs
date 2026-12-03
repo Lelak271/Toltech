@@ -1,5 +1,5 @@
-﻿using System.Diagnostics;
-using System.IO.Packaging;
+﻿using System.Collections.Specialized;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -8,11 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Toltech.App.Behaviors;
 using Toltech.App.Models;
-using Toltech.App.Resources;
-using Toltech.App.Services;
-using Toltech.App.Utilities;
 using Toltech.App.Views.Controls.TreeView;
-using static Toltech.App.FrontEnd.Controls.Dashboard.BarChartControl;
 using static Toltech.App.Models.NodesDefinition;
 
 namespace Toltech.App.FrontEnd.Controls
@@ -35,19 +31,39 @@ namespace Toltech.App.FrontEnd.Controls
         public TreeViewAreaV3()
         {
             InitializeComponent();
+
+            DataContextChanged += (_, _) =>
+            {
+                if (ViewModel?.RootNodes is INotifyCollectionChanged roots)
+                    roots.CollectionChanged += (_, _) => ResetSelectionState();
+            };
+        }
+
+        private void ResetSelectionState()
+        {
+            _selectedItems.Clear();            // pas de ClearSelection : les anciens nœuds n'existent plus
+            _lastSelectedItem = null;
+            _collapseOnMouseUp = null;
+            ViewModel?.UpdateSelectedNodes(new List<NodesDefinition>());
         }
 
         private void TreeViewControlV3_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
         {
-            if (ViewModel is null) return;
-            if (e.NewValue is not NodesDefinition node) return;
+            if (ViewModel is null || e.NewValue is not NodesDefinition node) return;
 
-            //ViewModel.SelectedNode = node;
+            // Clic gauche : déjà traité par TreeView_PreviewMouseLeftButtonDown
+            if (Mouse.LeftButton == MouseButtonState.Pressed) return;
 
-            // Sync la sélection simple avec la sélection multiple
-            // Si le nœud n'est pas déjà dans la sélection multiple (cas clic simple sans Ctrl)
-            if (!ViewModel.SelectedNodes.Contains(node))
-                ViewModel.UpdateSelectedNodes(new List<NodesDefinition> { node });
+            // Déjà dans la sélection (ex. clic droit dans une multi-sélection) : ne pas la réduire
+            if (_selectedItems.Any(i => ReferenceEquals(i.DataContext, node))) return;
+
+            // Clavier, ou clic droit sur un nœud non sélectionné : il devient la sélection unique
+            var item = GetTreeViewItems(TreeViewControlV3).FirstOrDefault(i => ReferenceEquals(i.DataContext, node));
+            if (item is null) return;
+
+            ClearSelection(notify: false);
+            SetItemSelected(item, true);
+            _lastSelectedItem = item;
         }
 
         private async void TreeViewItem_MouseDoubleClick(object sender, MouseButtonEventArgs e)
@@ -62,7 +78,11 @@ namespace Toltech.App.FrontEnd.Controls
             e.Handled = true;
 
             item.IsSelected = true;
-            ViewModel.HandleNodeDoubleClickAsync(node);
+
+            if (ViewModel.NodeDoubleClickCommand.CanExecute(node))
+            {
+                ViewModel.NodeDoubleClickCommand.Execute(node);
+            }
         }
 
         private async void TreeViewControlV3_Expanded(object sender, RoutedEventArgs e)
@@ -285,7 +305,7 @@ namespace Toltech.App.FrontEnd.Controls
             // Créer node Part
             var createPart = new MenuItem { Header = "✏️ Create Part" };
             createPart.Command = vm.CreatePartFromTreeCommand;
-         
+
             menu.Items.Add(addItem);
 
             if (folder.Type == NodeType.Folder)
@@ -395,8 +415,11 @@ namespace Toltech.App.FrontEnd.Controls
         // ── sélection ──────────────────────────────────────────────
         // Source de vérité unique : ViewModel.SelectedNodes (List<NodesDefinition>)
         // _selectedItems ne sert qu'au rendu visuel WPF
+
         private readonly List<TreeViewItem> _selectedItems = new();
         private TreeViewItem? _lastSelectedItem;
+
+        private TreeViewItem? _collapseOnMouseUp;
 
         #region --- Souris ---
 
@@ -422,6 +445,13 @@ namespace Toltech.App.FrontEnd.Controls
         private void TreeView_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
         {
             _isDragging = false;
+
+            if (_collapseOnMouseUp is { } item)      // simple clic sans drag : la sélection se réduit à cet élément
+            {
+                _collapseOnMouseUp = null;
+                ClearSelection(notify: false);
+                SetItemSelected(item, true);
+            }
         }
 
         private void TreeView_PreviewMouseMove(object sender, MouseEventArgs e)
@@ -438,6 +468,7 @@ namespace Toltech.App.FrontEnd.Controls
             var nodesToDrag = GetSelectedNodes();
             if (!nodesToDrag.Any()) return;
 
+            _collapseOnMouseUp = null;
             _isDragging = true;
             _dragStartTime = DateTime.Now;
 
@@ -516,15 +547,23 @@ namespace Toltech.App.FrontEnd.Controls
             if (ctrl)
             {
                 ToggleItemSelection(item);
+                _lastSelectedItem = item;                   
             }
             else if (shift && _lastSelectedItem is not null)
             {
-                SelectRange(_lastSelectedItem, item);
+                ClearSelection();                                  
+                SelectRange(_lastSelectedItem, item);             
+            }
+            else if (_selectedItems.Contains(item) && _selectedItems.Count > 1)
+            {
+                _collapseOnMouseUp = item;                        
+                _lastSelectedItem = item;
             }
             else
             {
-                ClearSelection();
+                ClearSelection(notify: false);
                 SetItemSelected(item, true);
+                _lastSelectedItem = item;
             }
         }
 
@@ -533,7 +572,8 @@ namespace Toltech.App.FrontEnd.Controls
 
         private void SetItemSelected(TreeViewItem item, bool selected)
         {
-            if (item.DataContext is not NodesDefinition node) return;
+            if (item.DataContext is not NodesDefinition node)
+                return;
 
             node.IsSelected = selected;
 
@@ -548,10 +588,13 @@ namespace Toltech.App.FrontEnd.Controls
             }
 
             UpdateItemVisualState(item, selected);
-            ViewModel.UpdateSelectedNodes(GetSelectedNodes()); // sync VM
+
+            ViewModel.UpdateSelectedNodes(GetSelectedNodes());
+
+            DebugSelectedItems();
         }
 
-        private void ClearSelection()
+        private void ClearSelection(bool notify = true)
         {
             foreach (var item in _selectedItems.ToList())
             {
@@ -560,7 +603,9 @@ namespace Toltech.App.FrontEnd.Controls
                 UpdateItemVisualState(item, false);
             }
             _selectedItems.Clear();
-            ViewModel.UpdateSelectedNodes(new List<NodesDefinition>());
+
+            if (notify)
+                ViewModel.UpdateSelectedNodes(new List<NodesDefinition>());
         }
 
         private void SelectRange(TreeViewItem start, TreeViewItem end)
@@ -756,6 +801,7 @@ namespace Toltech.App.FrontEnd.Controls
         }
 
         #endregion
+      
         #endregion
     }
 

@@ -2,17 +2,16 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Microsoft.Win32;
 using Toltech.App.FrontEnd.Controls;
 using Toltech.App.Models;
-using Toltech.App.Services;
+using Toltech.App.Services;      
 using Toltech.App.Services.Notification;
 using Toltech.App.Utilities;
 using static Toltech.App.FrontEnd.Controls.TemplateCreateWindow;
-using static Toltech.App.Services.EventsManager;
 using TtCore = Toltech.App.ViewModels;
 
 namespace Toltech.App.ViewModels
@@ -22,15 +21,17 @@ namespace Toltech.App.ViewModels
         #region Fields
 
         private readonly MainViewModel _mainVM;
-        public MainViewModel MainVM => _mainVM; // For Binding 
+        public MainViewModel MainVM => _mainVM;  
 
         private readonly INotificationService _notificationService;
-
         private readonly DomainService _domainService;
 
-        private readonly Func<Task> _reloadAction;
+        private RegisterModelWindow? _registerModelWindow;
 
-        private RegisterModelWindow _registerModelWindow;
+        private CancellationTokenSource? _reloadCts;
+
+        // Incrémenté à chaque message reçu : permet à LoadAsync de détecter qu'une lecture est périmée
+        private int _changeVersion;
 
         #endregion
 
@@ -58,7 +59,6 @@ namespace Toltech.App.ViewModels
         #region Properties
 
         private PanelModelMeta? _currentEditablePanel;
-
         public PanelModelMeta? CurrentEditablePanel
         {
             get => _currentEditablePanel;
@@ -74,7 +74,6 @@ namespace Toltech.App.ViewModels
                 OnPropertyChanged(nameof(CurrentEditablePanel));
             }
         }
-
 
         private ModelMeta? _selectedModel;
         public ModelMeta? SelectedModel
@@ -117,151 +116,32 @@ namespace Toltech.App.ViewModels
             }
         }
 
-        #endregion
-
-        #region Events
-        private async Task OnModelOpened(ModelOpenedEvent e)
+        private int _numberOfParts;
+        public int NumberOfParts
         {
-            var model = _cache.FirstOrDefault(m => m.FilePathModel == e.Path);
-
-            if (model == null)
+            get => _numberOfParts;
+            set
             {
-                await LoadAsync();
-                model = _cache.FirstOrDefault(m => m.FilePathModel == e.Path);
-            }
-
-            if (model == null)
-                return;
-
-            SelectedModel = model;
-            NumberOfParts = model.PartCount;
-            NumberOfReq = model.RequirementCount;
-
-            PathModel = model.FilePathModel;
-            ModelName = model.NameData;
-        }
-        #endregion
-
-        #region Constructor
-
-        public ModelsViewModel(MainViewModel mainVM)
-        {
-            var vm = this;
-            _mainVM = mainVM;
-            _domainService = mainVM.DomainService;
-
-            _notificationService = App.NotificationService;
-
-            FilteredModels = new ListCollectionView(Models);
-            FilteredModels.Filter = FilterModel;
-            FilteredModels.SortDescriptions.Add(
-                new SortDescription(nameof(ModelMeta.CreatedAtmodel), ListSortDirection.Descending));
-
-            _ = ReloadSafe();
-
-            _mainVM.MetaModelSyncService.MetaChanged += OnMetaChanged;
-
-            #region EventManager
-
-            //EventsManager.ModelOpen += _reloadAction;
-            EventsManager.ModelOpened += OnModelOpened;
-            #endregion
-
-            #region Command
-            ToggleEditCommand = new TtCore.AsyncRelayCommand<PanelModelMeta>(ToggleEdit);
-            OpenCommand = new TtCore.AsyncRelayCommand<ModelMeta>(Open);
-            OpenFromFileCommand = new TtCore.AsyncRelayCommand(OpenFromFile);
-            DuplicateCommand = new TtCore.AsyncRelayCommand<ModelMeta>(Duplicate);
-            DeleteCommand = new TtCore.AsyncRelayCommand<ModelMeta>(Delete);
-            CreateCommand = new TtCore.AsyncRelayCommand(Create);
-            DeleteActiveModelCommand = new TtCore.AsyncRelayCommand(() => Delete());
-            DuplicateActiveModelCommand = new TtCore.AsyncRelayCommand(Duplicate);
-            OpenRegisterWindowCommand = new TtCore.RelayCommand(() => OpenRegisterWindow(mainVM));
-            #endregion
-        }
-
-        private void OpenRegisterWindow(MainViewModel mainVM)
-        {
-            _registerModelWindow = new RegisterModelWindow(mainVM);
-            _registerModelWindow.ShowDialog();
-        }
-
-        /// <summary>
-        /// Réagit aux changements de propriétés du MainViewModel.
-        /// Permet de propager les notifications vers les propriétés locales dépendantes,
-        /// afin de maintenir la synchronisation entre la VM centrale et cette ViewModel.
-        /// </summary>
-        #endregion
-
-
-        #region Load UI
-
-        private CancellationTokenSource? _reloadCts;
-        private List<ModelMeta> _cache = new();
-
-        private async Task ReloadSafe()
-        {
-            var newCts = new CancellationTokenSource();
-            var previous = Interlocked.Exchange(ref _reloadCts, newCts);
-
-            previous?.Cancel();
-            previous?.Dispose();
-
-            try
-            {
-                await Task.Delay(100, newCts.Token);
-                await LoadAsync(newCts.Token);
-            }
-            catch (TaskCanceledException) { }
-        }
-
-        private async Task LoadAsync(CancellationToken token = default)
-        {
-            Debug.WriteLine("[ModelsViewModel] - LoadAsync()");
-
-            token.ThrowIfCancellationRequested();
-
-            var tempModels = await _domainService.LoadModelsAsync();
-
-            if (tempModels.IsFailure)
-            {
-                _dialog.Error(tempModels.Error, "Chargement échoué");
-                return;
-            }
-
-            token.ThrowIfCancellationRequested();
-
-            // Stockage dans le cache
-            _cache = tempModels.Value;
-
-            // Sync optimisée vers UI
-            await SyncCollectionAsync(_cache);
-
-            // Rafraîchit la vue filtrée
-            FilteredModels.Refresh();
-        }
-
-        private async Task SyncCollectionAsync(List<ModelMeta> source)
-        {
-            await Application.Current.Dispatcher.InvokeAsync(() =>
-            {
-                var sourceIds = source.Select(m => m.IdModel).ToHashSet();
-
-                // Suppression des obsolètes
-                for (int i = Models.Count - 1; i >= 0; i--)
+                if (_numberOfParts != value)
                 {
-                    if (!sourceIds.Contains(Models[i].IdModel))
-                        Models.RemoveAt(i);
+                    _numberOfParts = value;
+                    OnPropertyChanged(nameof(NumberOfParts));
                 }
+            }
+        }
 
-                // Ajout des nouveaux
-                var existingIds = Models.Select(m => m.IdModel).ToHashSet();
-                foreach (var item in source)
+        private int _numberOfReq;
+        public int NumberOfReq
+        {
+            get => _numberOfReq;
+            set
+            {
+                if (_numberOfReq != value)
                 {
-                    if (!existingIds.Contains(item.IdModel))
-                        Models.Add(item);
+                    _numberOfReq = value;
+                    OnPropertyChanged(nameof(NumberOfReq));
                 }
-            });
+            }
         }
 
         private string _searchText = string.Empty;
@@ -273,10 +153,171 @@ namespace Toltech.App.ViewModels
                 if (_searchText == value) return;
                 _searchText = value;
                 OnPropertyChanged();
-                FilteredModels.Refresh();
+                RefreshView();
             }
         }
 
+        #endregion
+
+        #region Constructor
+
+        public ModelsViewModel(MainViewModel mainVM)
+        {
+            _mainVM = mainVM;
+            _domainService = mainVM.DomainService;
+            _notificationService = App.NotificationService;
+
+            FilteredModels = new ListCollectionView(Models);
+            FilteredModels.Filter = FilterModel;
+            FilteredModels.SortDescriptions.Add(
+                new SortDescription(nameof(ModelMeta.CreatedAtmodel), ListSortDirection.Descending));
+
+            #region Messaging
+
+            WeakReferenceMessenger.Default.Register<ModelsViewModel, ModelOpenedMessage>(
+                this, static (r, m) => r.OnModelOpened(m));
+
+            WeakReferenceMessenger.Default.Register<ModelsViewModel, ModelMetaChangedMessage>(
+                this, static (r, m) => r.OnModelMetaChanged(m));
+
+            WeakReferenceMessenger.Default.Register<ModelsViewModel, ModelCountsChangedMessage>(
+                this, static (r, m) => r.OnModelCountsChanged(m));
+
+            #endregion
+
+            #region Commands
+
+            ToggleEditCommand = new TtCore.AsyncRelayCommand<PanelModelMeta>(ToggleEdit);
+            OpenCommand = new TtCore.AsyncRelayCommand<ModelMeta>(Open);
+            OpenFromFileCommand = new TtCore.AsyncRelayCommand(OpenFromFile);
+            DuplicateCommand = new TtCore.AsyncRelayCommand<ModelMeta>(Duplicate);
+            DeleteCommand = new TtCore.AsyncRelayCommand<ModelMeta>(Delete);
+            CreateCommand = new TtCore.AsyncRelayCommand(Create);
+            DeleteActiveModelCommand = new TtCore.AsyncRelayCommand(DeleteActiveModel);
+            DuplicateActiveModelCommand = new TtCore.AsyncRelayCommand(DuplicateActiveModel);
+            OpenRegisterWindowCommand = new TtCore.RelayCommand(() => OpenRegisterWindow(mainVM));
+
+            #endregion
+
+            RunSafeAsync(ReloadSafe, nameof(ModelsViewModel));
+        }
+
+        private void OpenRegisterWindow(MainViewModel mainVM)
+        {
+            _registerModelWindow = new RegisterModelWindow(mainVM);
+            _registerModelWindow.ShowDialog();
+        }
+
+        #endregion
+
+        #region Messages reçus
+
+        private void OnModelOpened(ModelOpenedMessage e)
+            => RunSafeAsync(() => OnUiAsync(() => OnModelOpenedAsync(e)), nameof(OnModelOpened));
+
+        private async Task OnModelOpenedAsync(ModelOpenedMessage e)
+        {
+            var model = Models.FirstOrDefault(m => m.FilePathModel == e.Path);
+            if (model is null)
+            {
+                await LoadAsync();
+                model = Models.FirstOrDefault(m => m.FilePathModel == e.Path);
+            }
+            if (model is null) return;
+
+            SelectedModel = model;
+            PathModel = model.FilePathModel;
+            SyncActiveModelInfo();
+        }
+
+        private void OnModelMetaChanged(ModelMetaChangedMessage m) => OnUi(() =>
+        {
+            Interlocked.Increment(ref _changeVersion);
+
+            // Added / Updated sans entités : rien à appliquer, on recharge depuis la base
+            if (m.Operation != CrudOperation.Deleted && m.Entities is null)
+            {
+                RunSafeAsync(ReloadSafe, nameof(OnModelMetaChanged));
+                return;
+            }
+
+            ApplyModelChange(m.Operation, m.ModelIds, m.Entities);
+        });
+
+        /// <summary>Mise à jour partielle des compteurs (ancien événement MetaChanged).</summary>
+        private void OnModelCountsChanged(ModelCountsChangedMessage m) => OnUi(() =>
+        {
+            var model = Models.FirstOrDefault(x => x.IdModel == m.ModelId);
+            if (model is null)
+                return;
+
+            if (m.PartCount is int parts)
+                model.PartCount = parts;
+
+            if (m.ReqCount is int reqs)
+                model.RequirementCount = reqs;
+
+            SyncActiveModelInfo();   // met à jour NumberOfParts / NumberOfReq si c'est le modèle ouvert
+        });
+
+        #endregion
+
+        #region Application des changements sur Models
+
+        /// <summary>Point d'entrée unique pour toute modification de Models.</summary>
+        private void ApplyModelChange(
+            CrudOperation operation,
+            IReadOnlyList<Guid> ids,
+            IReadOnlyList<ModelMeta>? entities,
+            bool refresh = true)
+        {
+            Models.ApplyChange(
+                operation, ids, entities,
+                getId: m => m.IdModel,
+                updateInPlace: (existing, incoming) => existing.UpdateFrom(incoming),
+                afterUpdate: m =>
+                {
+                    // Si l'instance a été remplacée, la sélection doit suivre
+                    if (SelectedModel?.IdModel == m.IdModel && !ReferenceEquals(SelectedModel, m))
+                        SelectedModel = m;
+                });
+
+            if (operation == CrudOperation.Deleted)
+            {
+                if (SelectedModel is { } selected && ids.Contains(selected.IdModel))
+                    SelectedModel = null;
+            }
+            else
+            {
+                SyncActiveModelInfo();
+            }
+
+            if (refresh)
+                RefreshView();
+        }
+
+        /// <summary>Recopie les infos du modèle ouvert (compteurs, nom) après un changement.</summary>
+        private void SyncActiveModelInfo()
+        {
+            var path = PathModel ?? ModelManager.ModelActif;
+            if (string.IsNullOrEmpty(path))
+                return;
+
+            var active = Models.FirstOrDefault(m => m.FilePathModel == path);
+            if (active is null)
+                return;
+
+            NumberOfParts = active.PartCount;
+            NumberOfReq = active.RequirementCount;
+            ModelName = active.NameData;
+        }
+
+        private void RefreshView()
+        {
+            // Refresh() lève une exception si une ligne est en cours d'édition
+            if (!FilteredModels.IsEditingItem && !FilteredModels.IsAddingNew)
+                FilteredModels.Refresh();   // un renommage peut changer le résultat du filtre et le tri
+        }
 
         private bool FilterModel(object obj)
         {
@@ -287,17 +328,76 @@ namespace Toltech.App.ViewModels
             return model.NameData?.Contains(_searchText, StringComparison.OrdinalIgnoreCase) == true;
         }
 
+        #endregion
+
+        #region Chargement complet
+
+        private async Task ReloadSafe()
+        {
+            var cts = new CancellationTokenSource();
+            var previous = Interlocked.Exchange(ref _reloadCts, cts);
+            previous?.Cancel();
+            previous?.Dispose();
+
+            try
+            {
+                await Task.Delay(100, cts.Token);
+                await LoadAsync(cts.Token);
+            }
+            catch (OperationCanceledException) { }   // couvre aussi TaskCanceledException
+        }
+
+        private async Task LoadAsync(CancellationToken token = default)
+        {
+            Debug.WriteLine("[ModelsViewModel] - LoadAsync()");
+
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                token.ThrowIfCancellationRequested();
+                var version = Volatile.Read(ref _changeVersion);
+
+                var result = await _domainService.LoadModelsAsync();
+                if (result.IsFailure)
+                {
+                    _dialog.Error(result.Error, "Chargement échoué");
+                    return;
+                }
+                token.ThrowIfCancellationRequested();
+
+                // Un message est arrivé pendant la lecture : cette liste est peut-être périmée
+                // (elle supprimerait un modèle tout juste ajouté) : on relit.
+                if (version != Volatile.Read(ref _changeVersion))
+                    continue;
+
+                OnUi(() => ApplyFullReload(result.Value));
+                return;
+            }
+
+            // Trois lectures périmées de suite : on réessaie plus tard plutôt que d'appliquer une liste fausse
+            RunSafeAsync(ReloadSafe, nameof(LoadAsync));
+        }
+
+        private void ApplyFullReload(IReadOnlyList<ModelMeta> source)
+        {
+            var sourceIds = source.Select(m => m.IdModel).ToHashSet();
+            var obsolete = Models.Where(m => !sourceIds.Contains(m.IdModel))
+                                 .Select(m => m.IdModel)
+                                 .ToList();
+
+            ApplyModelChange(CrudOperation.Deleted, obsolete, null, refresh: false);
+            ApplyModelChange(CrudOperation.Updated, source.Select(m => m.IdModel).ToList(), source, refresh: false);
+            RefreshView();   // un seul rafraîchissement pour tout le lot
+        }
 
         #endregion
 
-        #region CRUD Helpers
+        #region CRUD (les commandes n'appellent que le service : Models est mis à jour par les messages)
+
         private async Task SaveModelAsync(ModelMeta meta)
         {
             var saveResult = await _domainService.SaveModelAsync(meta);
             if (saveResult.IsFailure)
-            {
                 HandleError(saveResult);
-            }
         }
 
         private async Task ToggleEdit(PanelModelMeta panel)
@@ -307,16 +407,8 @@ namespace Toltech.App.ViewModels
 
             CurrentEditablePanel = CurrentEditablePanel == panel ? null : panel;
 
-
             if (CurrentEditablePanel == null && panel.DataContext is ModelMeta meta)
-            {
-                var saveResult = await _domainService.SaveModelAsync(meta);
-                if (saveResult.IsFailure)
-                {
-                    HandleError(saveResult);
-                }
-            }
-
+                await SaveModelAsync(meta);
         }
 
         private async Task Open(ModelMeta model)
@@ -346,7 +438,7 @@ namespace Toltech.App.ViewModels
             }
             else
             {
-                _dialog.Error("Fichier introuvable, il a peut-etre été déplacé ou supprimer. \n Veuillez sélectionné le fichier pour associer le modèle.");
+                _dialog.Error("Fichier introuvable, il a peut-être été déplacé ou supprimé. \n Veuillez sélectionner le fichier pour associer le modèle.");
                 if (openFileDialog.ShowDialog() != true)
                     return;
 
@@ -360,13 +452,10 @@ namespace Toltech.App.ViewModels
                 return;
             }
 
-            // => Registrer dans la bibliothéque
-
+            // => Enregistrer dans la bibliothèque si absent
             var exists = await _domainService.IsExistModelRegisterAsync(selectedFile);
             if (exists.IsSuccess)
-            {
                 return;
-            }
 
             bool confirmRegister = _dialog.Ask(
                 "Ce modèle n'est pas présent. Voulez-vous l'ajouter ?",
@@ -376,61 +465,7 @@ namespace Toltech.App.ViewModels
             {
                 var registerResult = await _domainService.RegisterModelAsync(model.NameData, selectedFile);
                 if (registerResult.IsFailure)
-                {
                     HandleError(registerResult);
-                }
-            }
-        }
-
-        private async Task Delete(ModelMeta model)
-        {
-            if (model == null)
-                return;
-
-            bool confirm = _dialog.Confirm("Voulez-vous vraiment supprimer le modèle ?");
-
-            if (!confirm)
-                return;
-
-            var deleteResult = await _domainService.DeleteModelAsync(model.FilePathModel);
-
-            if (deleteResult.IsFailure)
-            {
-                HandleError(deleteResult);
-            }
-        }
-
-        private async Task Duplicate(ModelMeta model)
-        {
-            if (model == null)
-                return;
-
-            string path = model.FilePathModel;
-            await DuplicateWithPath(path);
-        }
-
-        private async Task Create()
-        {
-            string modelName = string.Empty;
-
-            var dlg = new TemplateCreateWindow(
-                TemplateCreateWindowType.Model,
-                null);
-
-            if (dlg.ShowDialog() == true)
-            {
-                modelName = dlg.EnteredName?.Trim();
-            }
-
-            if (string.IsNullOrEmpty(modelName))
-                return;
-
-            var createResult = await _domainService.CreateModelAsync(modelName);
-
-            if (createResult.IsFailure)
-            {
-                _dialog.Warning(createResult.Error,
-                    "Création impossible");
             }
         }
 
@@ -448,44 +483,70 @@ namespace Toltech.App.ViewModels
                 CheckPathExists = true
             };
 
-            bool? confirm = openFileDialog.ShowDialog();
+            if (openFileDialog.ShowDialog() != true)
+                return;
 
-            if (confirm == true)
-            {
-                string selectedFile = openFileDialog.FileName;
-
-                var openResult = await _domainService.OpenModelAsync(selectedFile);
-                if (openResult.IsFailure)
-                {
-                    HandleError(openResult);
-                }
-            }
+            var openResult = await _domainService.OpenModelAsync(openFileDialog.FileName);
+            if (openResult.IsFailure)
+                HandleError(openResult);
         }
 
-        private async Task Delete(string path = "")
+        private async Task Create()
+        {
+            string? modelName = null;
+
+            var dlg = new TemplateCreateWindow(TemplateCreateWindowType.Model, null);
+            if (dlg.ShowDialog() == true)
+                modelName = dlg.EnteredName?.Trim();
+
+            if (string.IsNullOrEmpty(modelName))
+                return;
+
+            var createResult = await _domainService.CreateModelAsync(modelName);
+            if (createResult.IsFailure)
+                _dialog.Warning(createResult.Error, "Création impossible");
+        }
+
+        private async Task Delete(ModelMeta model)
+        {
+            if (model == null)
+                return;
+
+            if (!_dialog.Confirm("Voulez-vous vraiment supprimer le modèle ?"))
+                return;
+
+            var deleteResult = await _domainService.DeleteModelAsync(model.FilePathModel);
+            if (deleteResult.IsFailure)
+                HandleError(deleteResult);
+        }
+
+        private async Task DeleteActiveModel()
         {
             if (!ModelValidationHelper.CheckModelActif(false))
                 return;
 
-            path = ModelManager.ModelActif;
-            string name = Path.GetFileNameWithoutExtension(path);
+            var path = ModelManager.ModelActif;
+            var name = Path.GetFileNameWithoutExtension(path);
 
-            // Demande de confirmation utilisateur
-            var confirm = _dialog.Ask($"Voulez-vous vraiment supprimer le modèle actif '{name}' ?");
-
-            if (!confirm)
+            if (!_dialog.Ask($"Voulez-vous vraiment supprimer le modèle actif '{name}' ?"))
                 return;
 
             var deleteResult = await _domainService.DeleteModelAsync(path);
             if (deleteResult.IsFailure)
-            {
                 HandleError(deleteResult);
-            }
         }
 
-        private async Task Duplicate()
+        private async Task Duplicate(ModelMeta model)
         {
-            string path = ModelManager.ModelActif;
+            if (model == null)
+                return;
+
+            await DuplicateWithPath(model.FilePathModel);
+        }
+
+        private async Task DuplicateActiveModel()
+        {
+            var path = ModelManager.ModelActif;
             if (path == null)
                 return;
 
@@ -500,69 +561,10 @@ namespace Toltech.App.ViewModels
                 return;
 
             var duplicateResult = await _domainService.DuplicateModelAsync(path, selectedPath);
-
             if (duplicateResult.IsFailure)
                 HandleError(duplicateResult);
         }
 
         #endregion
-
-        #region Private helpers
-
-
-
-        #endregion
-
-        #region Number of Parts & Requirements
-
-        private async void OnMetaChanged(ModelMetaChangedEvent e)
-        {
-            var model = Models.FirstOrDefault(m => m.IdModel == e.ModelId);
-            if (model == null)
-                return;
-
-            if (e.PartCount.HasValue)
-            {
-                model.PartCount = e.PartCount.Value;
-                NumberOfParts = e.PartCount.Value;
-            }
-
-            if (e.ReqCount.HasValue)
-            {
-                model.RequirementCount = e.ReqCount.Value;
-                NumberOfReq = e.ReqCount.Value;
-            }
-        }
-
-        private int _numberOfParts;
-        public int NumberOfParts
-        {
-            get => _numberOfParts;
-            set
-            {
-                if (_numberOfParts != value)
-                {
-                    _numberOfParts = value;
-                    OnPropertyChanged(nameof(NumberOfParts));
-                }
-            }
-        }
-
-        private int _numberOfReq;
-        public int NumberOfReq
-        {
-            get => _numberOfReq;
-            set
-            {
-                if (_numberOfReq != value)
-                {
-                    _numberOfReq = value;
-                    OnPropertyChanged(nameof(NumberOfReq));
-                }
-            }
-        }
-
-        #endregion
-
     }
 }

@@ -11,6 +11,7 @@ using Toltech.App.Services;
 using Toltech.App.ToltechCalculation.Resux;
 using Toltech.App.Utilities;
 using Toltech.App.Views;
+using Toltech.App.ToltechCalculation.Resux.Models;
 
 namespace Toltech.App.FrontEnd.Controls.Dashboard
 {
@@ -53,7 +54,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
             ByContrib
         }
 
-        private async Task GlobalDisplayBarChart(ResuxSerializer.ResultsForReq projections, ViewMode viewMode, CalculationMode calcMode)
+        private async Task GlobalDisplayBarChart(ResultsForReq projections, ViewMode viewMode, CalculationMode calcMode)
         {
             if (viewMode == ViewMode.Influence && calcMode == CalculationMode.WorstCase)
             {
@@ -70,7 +71,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
         }
 
 
-        public async Task DisplayBarChartAsync(ResuxSerializer.ResultsForReq resultsForReq, bool showContributions)
+        public async Task DisplayBarChartAsync(ResultsForReq resultsForReq, bool showContributions)
         {
             bool excludeNullZero = CheckExcludeNullZero.IsChecked == true;
             bool useAbsoluteValues = CheckAbsoluteValues.IsChecked == true;
@@ -79,7 +80,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
             var data = await Task.Run(() =>
             {
                 // Préparer les données
-                IEnumerable<ResuxSerializer.ResultEachData> d = resultsForReq.Linkages;
+                IEnumerable<ResultLinkage> d = resultsForReq.Linkages;
 
                 // Appliquer filtre Null/0
                 if (excludeNullZero)
@@ -103,11 +104,9 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
                 // Appliquer valeur absolue si nécessaire
                 if (useAbsoluteValues)
                 {
-                    d = d.Select(x => new ResuxSerializer.ResultEachData
+                    d = d.Select(x => new ResultLinkage
                     {
                         NameData = x.NameData,
-                        NameExtre = x.NameExtre,
-                        NameOri = x.NameOri,
                         IdData = x.IdData,
                         InfluencWCN = Math.Abs(x.InfluencWCN),
                         InfluencWCT1 = Math.Abs(x.InfluencWCT1),
@@ -122,7 +121,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
                     // GlobalRotationInfluencWC /mRad =>  permet d'afficher ensuite le mm/mRad
                 }
 
-                // Limite à 150 par valeur absolue la plus élevée
+                // Limite à 100 par valeur absolue la plus élevée
                 const int MAX_POINTS = 100;
                 if (showContributions)
                 {
@@ -138,12 +137,12 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
                     d = d
                         .OrderByDescending(x => new[]
                         {
-                    Math.Abs(x.InfluencWCN),
-                    Math.Abs(x.InfluencWCT1),
-                    Math.Abs(x.InfluencWCT2),
-                    Math.Abs(x.RotationInfluencWCN),
-                    Math.Abs(x.RotationInfluencWCRT1),
-                    Math.Abs(x.RotationInfluencWCRT2)
+                            Math.Abs(x.InfluencWCN),
+                            Math.Abs(x.InfluencWCT1),
+                            Math.Abs(x.InfluencWCT2),
+                            Math.Abs(x.RotationInfluencWCN),
+                            Math.Abs(x.RotationInfluencWCRT1),
+                            Math.Abs(x.RotationInfluencWCRT2)
                         }.Max())
                         .Take(MAX_POINTS)
                         .ToList();
@@ -178,7 +177,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
             });
         }
 
-        private void BuildContributionChart(List<ResuxSerializer.ResultEachData> data, bool showContributions, int idReq)
+        private void BuildContributionChart(List<ResultLinkage> data, bool showContributions, int idReq)
         {
             var labels = new List<string>();
 
@@ -473,7 +472,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
 
             ApplicationDirectionRequirementInCB(selectedIdReq);
 
-            ResuxSerializer.ResultsForReq projections = _resuxSerializer.LoadInfluencedWCFromFile(selectedIdReq, filePath);
+            ResultsForReq projections = _resuxSerializer.LoadInfluencedWCFromFile(selectedIdReq, filePath);
             var (viewMode, calcMode) = GetSelectedOptions();
             await GlobalDisplayBarChart(projections, viewMode, calcMode);
 
@@ -523,6 +522,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
 
                 // 5️⃣ Sélection des modes d'affichage
                 var (viewMode, calcMode) = GetSelectedOptions();
+
                 await GlobalDisplayBarChart(projections, viewMode, calcMode);
             }
             catch (Exception ex)
@@ -559,7 +559,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
             return true;
         }
 
-        private ResuxSerializer.ResultsForReq LoadProjections(int idReq, string filePath, double ux, double uy, double uz)
+        private ResultsForReq LoadProjections(int idReq, string filePath, double ux, double uy, double uz)
         {
             return (CkeckBoxFreeDir.IsChecked == true)
                 ? _resuxSerializer.LoadInfluencedWCFromFile(idReq, filePath, ux, uy, uz)
@@ -570,9 +570,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
 
         private async void RefreshButton_Click(object sender, RoutedEventArgs e)
         {
-            Debug.WriteLine("➡️ Enter RefreshButton_Click");
-            // 1️⃣ Récupération de l'ID de l'exigence
-            if (!(ReqCombo.SelectedValue is int selectedIdReq))
+            if (!(ReqCombo.SelectedValue is int))
             {
                 MessageBox.Show(
                     "Veuillez sélectionner une exigence dans la liste.",
@@ -759,7 +757,6 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
 
         #endregion
 
-
         #region RadioButton
 
         public enum ViewMode
@@ -773,6 +770,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
             WorstCase,
             Statistical
         }
+       
         private (ViewMode viewMode, CalculationMode calcMode) GetSelectedOptions()
         {
             ViewMode viewMode = BoxInfl.IsChecked == true ? ViewMode.Influence : ViewMode.Contribution;
@@ -835,7 +833,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
         {
             if (ReqCombo.SelectedValue is int selectedIdReq)
             {
-                ResuxSerializer.ResultsForReq projections = _resuxSerializer.LoadInfluencedWCFromFile(selectedIdReq, filePath);
+                ResultsForReq projections = _resuxSerializer.LoadInfluencedWCFromFile(selectedIdReq, filePath);
                 var (viewMode, calcMode) = GetSelectedOptions();
                 GlobalDisplayBarChart(projections, viewMode, calcMode);
 

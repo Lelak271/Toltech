@@ -1,49 +1,40 @@
-﻿using System;
-using System.Collections;
+﻿using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using Toltech.App.Models;
-using System.Collections;
-using System.Collections.Generic;
 
 namespace Toltech.App.Utilities
 {
     /// <summary>
-    /// Comparateur personnalisé permettant de trier une collection de <see cref="Requirements"/>
-    /// selon un ordre d'identifiants prédéfini.
-    /// <para>
-    /// Utile pour restaurer un ordre personnalisé (ex: ordre défini par l'utilisateur)
-    /// indépendamment de l'ordre naturel des IDs en base de données.
-    /// </para>
-    /// <para>
-    /// Les éléments dont l'identifiant est absent de la liste de référence
-    /// sont automatiquement placés en fin de collection.
-    /// </para>
+    /// Trie des <see cref="Requirements"/> selon un ordre d'identifiants prédéfini
+    /// (ex. ordre de l'arbre). Les éléments absents de la liste vont en fin de collection,
+    /// triés par id pour un résultat déterministe.
     /// </summary>
-    public class RequirementIdOrderComparer : IComparer
+    public sealed class RequirementIdOrderComparer : IComparer
     {
-        private readonly List<int> _orderedIds;
+        private readonly Dictionary<int, int> _rank;
 
-        public RequirementIdOrderComparer(IEnumerable<int> orderedIds)
+        /// <param name="orderedIds">Ids dans l'ordre voulu. Une source ordonnée (List, tableau) est attendue, pas un HashSet.</param>
+        public RequirementIdOrderComparer(IEnumerable<int>? orderedIds)
         {
-            _orderedIds = orderedIds?.ToList() ?? new List<int>();
+            _rank = new Dictionary<int, int>();
+            if (orderedIds is null)
+                return;
+
+            var position = 0;
+            foreach (var id in orderedIds)
+                _rank.TryAdd(id, position++);   // TryAdd : en cas de doublon, la première position gagne
         }
 
-        public int Compare(object x, object y)
+        public int Compare(object? x, object? y)
         {
             if (x is not Requirements r1 || y is not Requirements r2)
                 return 0;
 
-            int index1 = _orderedIds.IndexOf(r1.Id_req);
-            int index2 = _orderedIds.IndexOf(r2.Id_req);
+            var rank1 = _rank.TryGetValue(r1.Id_req, out var a) ? a : int.MaxValue;
+            var rank2 = _rank.TryGetValue(r2.Id_req, out var b) ? b : int.MaxValue;
 
-            // Si un Id n’est pas présent, le placer à la fin
-            if (index1 == -1) index1 = int.MaxValue;
-            if (index2 == -1) index2 = int.MaxValue;
-
-            return index1.CompareTo(index2);
+            var byRank = rank1.CompareTo(rank2);
+            return byRank != 0 ? byRank : r1.Id_req.CompareTo(r2.Id_req);   // départage stable
         }
     }
 }

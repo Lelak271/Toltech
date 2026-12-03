@@ -3,6 +3,9 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Toltech.App.FrontEnd.Controls;
 using Toltech.App.Models;
 using Toltech.App.Properties;
@@ -10,25 +13,94 @@ using Toltech.App.Services;
 using Toltech.App.Services.Notification;
 using Toltech.App.Utilities;
 using Toltech.App.Views.Controls.TreeView;
+using Toltech.Solver.Contracts;
+using Wpf.Ui.Controls;
 using static Toltech.App.FrontEnd.Controls.TemplateCreateWindow;
 using static Toltech.App.Models.NodesDefinition;
-using static Toltech.App.Services.EventsManager;
 using TtCore = Toltech.App.ViewModels;
 
 namespace Toltech.App.ViewModels
 {
-    public class DatasViewModel : BaseViewModel
+    public partial class DatasViewModel : BaseViewModel
     {
+        #region Template Isostatic Linkages
+
+        public record TemplateOption(DomainService.LinkagesTemplate Template, SymbolRegular Icon, string Label);
+
+        public IReadOnlyList<TemplateOption> TemplateOptions { get; } =
+        [
+            new(DomainService.LinkagesTemplate.SixContacts,           SymbolRegular.Cube24,       "6 contacts"),
+            new(DomainService.LinkagesTemplate.PlaneLinePoint,        SymbolRegular.Grid24,       "Plan / Ligne / Point"),
+            new(DomainService.LinkagesTemplate.PlaneCentringLocating, SymbolRegular.Target24,     "Plan / Centrage / Orientation"),
+            new(DomainService.LinkagesTemplate.DoubleLA,              SymbolRegular.Link24,       "Double linéaire annulaire"),
+            new(DomainService.LinkagesTemplate.Encastrement,          SymbolRegular.LockClosed24, "Encastrement"),
+        ];
+
+        [ObservableProperty]
+        private TemplateOption _selectedTemplate = null!;
+
+
+        [RelayCommand]
+        private void SelectTemplate(TemplateOption option)
+        {
+            if (option is null)
+                return;
+
+            SelectedTemplate = option;
+            OnPropertyChanged(nameof(SelectedTemplate));
+        }
+
+        [RelayCommand]
+        private async Task CreatePart()
+        {
+            var dlg = new TemplateCreateWindow(TemplateCreateWindowType.Part, null);
+
+            if (dlg.ShowDialog() != true || string.IsNullOrWhiteSpace(dlg.EnteredName))
+                return;
+
+            var result = await _domainService.CreatePartAndIsoTemplateAsync(dlg.EnteredName, SelectedTemplate.Template);
+            if (result.IsFailure)
+            {
+                HandleError(result);
+                return;
+            }
+
+            SelectedPartId = result.Value.Part.Id;
+        }
+
+
+        public static IReadOnlyList<LinkageTypeItem> LinkageOptions { get; } =
+            LinkageTypeExtensions.GetAvailableItems();
+
+        // Génère SelectedLinkage (mémorisé tant que l'application tourne)
+        [ObservableProperty]
+        private LinkageTypeItem _selectedLinkage = LinkageOptions?.FirstOrDefault(
+                               x => x.Type == LinkageType.PointContact);
+
+        [RelayCommand]
+        private void SelectLinkage(LinkageTypeItem option)
+        {
+            if (option is null)
+                return;
+
+            SelectedLinkage = option;
+            OnPropertyChanged(nameof(SelectedLinkage));
+            Debug.WriteLine($"SelectLinkage -> {option.Label} (VM #{GetHashCode()})");
+        }
+        #endregion
+
         #region Fields
 
         private readonly MainViewModel _mainVM;
         public MainViewModel MainVM => _mainVM;
         public ObservableCollection<Part> Parts => MainVM.Parts;
         public Part ActivePart => Parts?.FirstOrDefault(p => p.Id == SelectedPartId);
+        public Part FixPart => Parts?.FirstOrDefault(p => p.IsFixed == true);
         public TreeViewAreaV3ViewModel TreeVM { get; }
         private readonly INotificationService _notificationService;
         private readonly DomainService _domainService;
         private readonly UiSettingsService _uiSettings;
+
 
         #endregion
 
@@ -39,8 +111,6 @@ namespace Toltech.App.ViewModels
 
         #region Commands
         public ICommand LoadCommand { get; }
-        public ICommand CreatePartCommand { get; }
-        public ICommand CreateDataCommand { get; }
         public ICommand ShowWindowDeletePartCommand { get; }
         public ICommand DeletePartCommand { get; }
         public ICommand CheckIsoPartCommand { get; }
@@ -113,35 +183,76 @@ namespace Toltech.App.ViewModels
 
         #endregion
 
+        #region Binding from MainVM
         public int NumberOfParts => MainVM.NumberOfParts;
         public int NumberOfReq => MainVM.NumberOfReq;
         public int NbLiaisons => Datas?.Count ?? 0;
+        private void OnMainVMPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(MainViewModel.NumberOfParts):
+                case nameof(MainViewModel.NumberOfReq):
+                    OnPropertyChanged(e.PropertyName);
+                    break;
+            }
+        }
 
-        // Champ interne stockant le Part fixé
+        #endregion
+
         private Part? _fixedPart;
 
         public Part? FixedPart
         {
-            get => _mainVM.PartVM?.FixedPart;
-
+            get => _fixedPart;
             set
             {
-                if (_mainVM.PartVM == null)
+                // null : le ComboBox l'envoie quand ItemsSource change ou que l'élément sélectionné disparaît,
+                // ce n'est pas un choix de l'utilisateur
+                if (Parts == null || value is null || ReferenceEquals(_fixedPart, value))
                     return;
 
-                // No change required.
-                if (_mainVM.PartVM.FixedPart == value)
-                    return;
+                var previous = _fixedPart;
+                _fixedPart = value;
+                OnPropertyChanged();                 // affichage immédiat, sans attendre le message
 
-                // Update the source of truth.
-                _mainVM.PartVM.FixedPart = value;
-
-                UpdateIsFixedFlags(value);
-
-                OnPropertyChanged(nameof(FixedPart));
-
-                //UpdateFixedPartAsync(value);
+                _ = ApplyFixedPartAsync(previous, value);
             }
+        }
+
+        private async Task ApplyFixedPartAsync(Part? previous, Part value)
+        {
+            try
+            {
+                var result = await _domainService.UpdateFixedPartAsync(value);
+                if (result.IsFailure)
+                {
+                    RevertFixedPart(previous);
+                    HandleError(result);
+                }
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[FixedPart] {ex}");
+                RevertFixedPart(previous);
+            }
+        }
+
+        private void RevertFixedPart(Part? previous)
+        {
+            _fixedPart = previous;
+            OnPropertyChanged(nameof(FixedPart));
+        }
+
+        /// <summary>Resynchronise _fixedPart avec les IsFixed de Parts (après un message, un chargement, une ouverture de modèle).</summary>
+        private void SyncFixedPartFromParts()
+        {
+            var current = Parts.FirstOrDefault(p => p.IsFixed);
+            if (ReferenceEquals(current, _fixedPart))
+                return;
+
+            _fixedPart = current;
+            OnPropertyChanged(nameof(FixedPart));
         }
 
         #region Focus Items Data
@@ -196,46 +307,19 @@ namespace Toltech.App.ViewModels
 
         #region Select Active Part
 
-        // Stockage de la Part sélectionnée
+        [ObservableProperty]
+        [NotifyCanExecuteChangedFor(nameof(CreateDataCommand))]
         private int? _selectedPartId;
-        public int? SelectedPartId
-        {
-            get => _selectedPartId;
-            set
-            {
-                if (SetProperty(ref _selectedPartId, value)) // déclenche OnPropertyChanged
-                {
-                    OnSelectedPartChanged();
-                    UpdateSelectedPartName();
-                }
 
-            }
+        partial void OnSelectedPartIdChanged(int? value)
+        {
+            OnSelectedPartChanged();
         }
 
-        private string _selectedPartName;
-        public string SelectedPartName
-        {
-            get => _selectedPartName;
-            set => SetProperty(ref _selectedPartName, value);
-        }
 
-        /// <summary>
-        /// Fonction pour refresh l'interface si a lieu un changement de nom d'une Part
-        /// </summary>
-        private void UpdateSelectedPartName()
-        {
-            if (!SelectedPartId.HasValue)
-            {
-                SelectedPartName = string.Empty;
-                return;
-            }
-            var part = Parts.FirstOrDefault(p => p.Id == SelectedPartId.Value);
-            SelectedPartName = part?.NamePart ?? string.Empty;
-        }
         // Méthode pour réagir au changement
         private async void OnSelectedPartChanged()
         {
-            Debug.WriteLine($"Select part Id : {SelectedPartId}");
             OnPropertyChanged(nameof(ActivePart));
             await ReloadSafe(SelectedPartId);
         }
@@ -245,7 +329,7 @@ namespace Toltech.App.ViewModels
         #endregion
 
         #region Constructor
-        public DatasViewModel(MainViewModel mainVM, TreeViewAreaV3ViewModel treeVM)
+        public DatasViewModel(MainViewModel mainVM)
         {
             _mainVM = mainVM;
             _domainService = mainVM.DomainService;
@@ -254,146 +338,127 @@ namespace Toltech.App.ViewModels
 
             _uiSettings = App.UiSettings;
 
-            _mainVM.PropertyChanged += OnMainVMPropertyChanged;
-
             #region Command
             LoadCommand = new TtCore.AsyncRelayCommand(() => ReloadSafe());
-            CreatePartCommand = new TtCore.AsyncRelayCommand(CreatePartAndDatas);
-            CreateDataCommand = new TtCore.AsyncRelayCommand<int>(CreateData);
             DeletePartCommand = new TtCore.AsyncRelayCommand(DeletePartActive);
             ShowWindowDeletePartCommand = new TtCore.AsyncRelayCommand(ShowWindowDeletePart);
             CheckIsoPartCommand = new TtCore.AsyncRelayCommand(CheckIsoPart);
             SaveAllCommand = new TtCore.AsyncRelayCommand(
                 SaveAllActiveModelDataAsync,
-                () => Datas.Any(r => r.IsDirty && !r.IsSaving)
-                );
+                () => Datas.Any(r => r.IsDirty && !r.IsSaving));
             DeletePanelCommand = new TtCore.AsyncRelayCommand<ModelData>(DeletePanelAsync);
             ClearPanelCommand = new TtCore.RelayCommand<ModelData>(ClearPanel);
             SavePanelCommand = new TtCore.AsyncRelayCommand<ModelData>(async (modelData) => await SavePanelAsync(modelData));
             #endregion
 
-            TreeVM = treeVM;
+            _mainVM.PropertyChanged += OnMainVMPropertyChanged;
 
-            #region Event Manager
+            #region Messaging
 
-            //EventsManager.TreeViewDataNodeDrag += OnTreeChanged;
-            EventsManager.PartCrud += OnPartCrudAsync;
-            EventsManager.ModelOpened += OnModelOpenWrapper;
-            EventsManager.NodeChanged += async e =>
-            {
-                await OnNodeChangedAsync(e);
-            };
-            TreeVM.PropertyChanged += OnTreePropertyChanged;
+            Messenger.Register<DatasViewModel, ModelOpenedMessage>(
+               this, (r, m) => r.OnOpenModel(m));
 
+            Messenger.Register<DatasViewModel, DataChangedMessage>(
+                          this, static (r, m) => r.OnDataChangedAsync(m));
+
+            Messenger.Register<DatasViewModel, PartChangedMessage>(
+                          this, static (r, m) => r.OnPartChangedAsync(m));
+
+            Messenger.Register<DatasViewModel, NodeDragDropMessage>(
+                          this, static (r, m) => r.OnNodeDragDrop(m));
+
+            Messenger.Register<DatasViewModel, NodeChangedMessage>(
+                  this, static (r, m) => r.OnNodeChangedAsync(m));
+
+            Messenger.Register<DatasViewModel, NodeDoubleClickedMessage>(
+                   this, static (r, m) => r.OnNodeDoubleClicked(m));
             #endregion
+
+            _selectedTemplate = TemplateOptions[0]; // TODO OPTION
+
+
         }
 
-        private void OnMainVMPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName == nameof(MainVM.NumberOfParts) ||
-                e.PropertyName == nameof(MainVM.NumberOfReq))
-            {
-                OnPropertyChanged(e.PropertyName);
-            }
-        }
 
         #endregion
 
         #region Main Event Function
 
-        /// <summary>
-        /// Handles changes to the tree selection and applies filtering based on the selected requirement node. 
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">Event data containing information about the property change.</param>
-        private async void OnTreePropertyChanged(object sender, PropertyChangedEventArgs e)
+        #region Event TreeView
+        private void OnNodeDoubleClicked(NodeDoubleClickedMessage m)
         {
-            try
-            {
-                switch (e.PropertyName)
-                {
-                    case nameof(TreeVM.DoubleClickedNode):
-                        if (TreeVM.DoubleClickedNode?.Type == NodeType.PartNode)
-                        {
-                            if (TreeVM.DoubleClickedNode.Id != null)
-                                SelectedPartId = TreeVM.DoubleClickedNode.LinkedOriginalId;
-                        }
-                        if (TreeVM.DoubleClickedNode?.Type == NodeType.DataNode)
-                        {
-                            var data = Datas.FirstOrDefault(d => d.Id == TreeVM.DoubleClickedNode.LinkedOriginalId);
-                            if (data != null)
-                            {
-                                SelectedData = data;
-                                RequestFocusItem?.Invoke(data); // événement pour la vue
-                            }
-                        }
-                        break;
-
-
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[ReqVM] OnTreePropertyChanged : {ex.Message}");
-            }
-        }
-        private async Task OnNodeChangedAsync(NodeChangedEvent e)
-        {
-            switch (e.Type)
+            switch (m.Type)
             {
                 case NodeType.PartNode:
-                    await OnPartCrudAsync(new PartCrudEvent
-                    {
-                        Operation = e.Operation,
-                        Source = EventSource.Tree,
-                        EntityId = e.LinkedOriginalId,
-                        Entity = e.Operation == CrudOperation.Updated
-                            ? new Part
-                            {
-                                Id = e.LinkedOriginalId,
-                                NamePart = e.NewName
-                            }
-                            : null
-                    });
+                    SelectedPartId = m.LinkedOriginalId;
                     break;
 
                 case NodeType.DataNode:
-                    await ReorderFromDb(SelectedPartId.Value);
-                    break;
-
-                default:
+                    SelectDataById(m.LinkedOriginalId);
                     break;
             }
         }
 
-        private async Task OnPartCrudAsync(PartCrudEvent e)
+        private void SelectDataById(int id)
         {
-            switch (e.Operation)
+            var data = Datas.FirstOrDefault(d => d.Id == id);
+            if (data is null) return;
+
+            SelectedData = data;
+            RequestFocusItem?.Invoke(data); // événement pour la vue
+        }
+
+        private async Task OnNodeChangedAsync(NodeChangedMessage e)
+        {
+            if (e.Type != NodeType.DataNode || SelectedPartId is not int partId)
+                return;
+
+            await ReorderFromDb(partId);
+        }
+
+        private async void OnNodeDragDrop(NodeDragDropMessage m)
+        {
+            if (SelectedPartId is null)
+                return;
+            await ReorderFromDb(SelectedPartId.Value);
+        }
+
+        #endregion
+
+        private async Task OnPartChangedAsync(PartChangedMessage m)
+        {
+            // ComboBox : toute modification de Part peut déplacer IsFixed
+            SyncFixedPartFromParts();
+
+            switch (m.Operation)
             {
-                case CrudOperation.Added:
-                    await ReloadSafe();
-                    break;
-
                 case CrudOperation.Deleted:
-                    var idsToInvalidate = e.EntityIds?.Any() == true
-                        ? e.EntityIds
-                        : e.EntityId > 0
-                            ? new List<int> { e.EntityId }
-                            : null;
-
-                    if (idsToInvalidate is not null)
-                        InvalidateCache(idsToInvalidate);
+                    InvalidateCache(m.PartIds);
                     await ReloadSafe();
                     break;
 
                 case CrudOperation.Updated:
-                    var updatedParts = e.Entities?.Any() == true
-                 ? e.Entities
-                 : e.Entity != null ? new List<Part> { e.Entity } : null;
-
-                    if (updatedParts?.Any(p => p.Id == SelectedPartId) == true)
-                        UpdateSelectedPartName();
+                    if (SelectedPartId is int id && m.PartIds.Contains(id))
+                        OnSelectedPartChanged();
                     break;
+            }
+        }
+
+        private async Task OnDataChangedAsync(DataChangedMessage m)
+        {
+            Debug.WriteLine($"[DataChanged] op={m.Operation} ids={string.Join(',', m.DataIds)} " +
+                   $"entities={m.Entities?.Count.ToString() ?? "null"} " +
+                   $"partIds={string.Join(',', m.Entities?.Select(d => d.ExtremitePartId) ?? [])} " +
+                   $"cacheKeys={string.Join(',', _cache.Keys)} selected={SelectedPartId}");
+
+            var touched = ApplyDataChangeToCache(m);
+
+            foreach (var partId in touched)
+            {
+                if (m.Operation == CrudOperation.Deleted)
+                    await ApplySortAndFilter(partId);   // suppression : pas besoin de retrier
+                else
+                    await ReorderFromDb(partId);        // retrie, puis applique si la Part est affichée
             }
         }
 
@@ -401,33 +466,52 @@ namespace Toltech.App.ViewModels
         /// Fonction pour définir la valeur actuelle de la CB après ouverture d'un modéle et changement de la liste des Parts
         ///Peut etre amelioré => pas mieux pour le moment 
         ///Summary  
-        private async Task DefinedCBFixedPart()
-        {
-            var fixedPart = await _domainService.GetFixedPartAsync();
 
-            if (fixedPart.IsFailure || Parts == null || fixedPart.Value == null)
-                return;
 
-            var partInCollection = Parts.FirstOrDefault(p => p.Id == fixedPart.Value.Id);
-
-            if (partInCollection != null)
-                FixedPart = partInCollection;
-        }
-
-        private async Task OnModelOpenWrapper(ModelOpenedEvent e)
+        private async Task OnOpenModel(ModelOpenedMessage e)
         {
             RestoreCache();
             await ReloadSafe();
-            await DefinedCBFixedPart();
+            SyncFixedPartFromParts();
         }
 
-        private void UpdateIsFixedFlags(Part? fixedPart)
+        /// <summary>Met à jour uniquement les caches déjà chargés. Retourne les PartId touchés.</summary>
+        private HashSet<int> ApplyDataChangeToCache(DataChangedMessage m)
         {
-            if (Parts == null)
-                return;
+            var touched = new HashSet<int>();
 
-            foreach (var part in Parts)
-                part.IsFixed = part == fixedPart;
+            if (m.Operation == CrudOperation.Deleted)
+            {
+                // Le message ne porte que des ids : on cherche dans quels caches ils se trouvent
+                foreach (var (partId, list) in _cache)
+                {
+                    if (!list.Any(d => m.DataIds.Contains(d.Id)))
+                        continue;
+
+                    list.ApplyChange(m.Operation, m.DataIds, null, d => d.Id);
+                    touched.Add(partId);
+                }
+                return touched;
+            }
+
+            if (m.Entities is null)
+                return touched; // ids seulement : rien à appliquer
+
+            foreach (var group in m.Entities
+                         .Where(d => d.ExtremitePartId.HasValue)
+                         .GroupBy(d => d.ExtremitePartId!.Value))
+            {
+                if (!_cache.TryGetValue(group.Key, out var list))
+                    continue; // Part jamais chargée : lue en DB à la première visite
+
+                list.ApplyChange(
+                    m.Operation, m.DataIds, group.ToList(), d => d.Id,
+                    updateInPlace: (existing, incoming) => existing.LoadFromDb(incoming));
+
+                touched.Add(group.Key);
+            }
+
+            return touched;
         }
 
         #endregion
@@ -533,15 +617,26 @@ namespace Toltech.App.ViewModels
         // ─── Réordonnancement en mémoire pour une Part ────────────────────────
         private async Task ReorderFromDb(int partId)
         {
-            if (!_cache.ContainsKey(partId))
+            if (!_cache.TryGetValue(partId, out var live))
                 return;
-            var sortedDataResult = await _domainService.SortDatasAsync(_cache[partId], partId);
-            if (sortedDataResult.IsFailure)
+
+            var sortedResult = await _domainService.SortDatasAsync(live.ToList(), partId);
+            if (sortedResult.IsFailure)
             {
-                HandleError(sortedDataResult);
+                HandleError(sortedResult);
                 return;
             }
-            _cache[partId] = (sortedDataResult.Value)
+
+            // Le cache a pu changer (ou être invalidé) pendant l'await
+            if (!_cache.TryGetValue(partId, out live))
+                return;
+
+            var rank = sortedResult.Value
+                .Select((d, i) => (d.Id, i))
+                .ToDictionary(x => x.Id, x => x.i);
+
+            _cache[partId] = live
+                .OrderBy(d => rank.TryGetValue(d.Id, out var r) ? r : int.MaxValue)
                 .ToList();
 
             if (partId == SelectedPartId)
@@ -577,12 +672,13 @@ namespace Toltech.App.ViewModels
             var idSet = partIds.ToHashSet();
 
             foreach (var id in idSet)
-                _cache.Remove(id);
-
-            if (SelectedPartId.HasValue && partIds.Contains(SelectedPartId.Value))
             {
-                SelectedPartId = null;
+                _cache.Remove(id);
+                _lruOrder.Remove(id);
             }
+
+            if (SelectedPartId is int selected && idSet.Contains(selected))
+                SelectedPartId = null;
         }
 
         public void RestoreCache()
@@ -598,30 +694,12 @@ namespace Toltech.App.ViewModels
         // ─── Vue : synchronise Datas avec le cache de la Part affichée ────────
         private async Task ApplySortAndFilter(int partId)
         {
-            Debug.WriteLine("ApplySortAndFilter");
-            var source = _cache.TryGetValue(partId, out var items)
-                ? items
-                : new List<ModelData>();
+            var source = _cache.TryGetValue(partId, out var items) ? items : new List<ModelData>();
 
-            await Application.Current.Dispatcher.InvokeAsync(() =>
-             {
-                 for (int i = 0; i < source.Count; i++)
-                 {
-                     var item = source[i];
-                     int currentIndex = Datas.IndexOf(item);
+            if (partId != SelectedPartId)
+                return;
 
-                     if (currentIndex == -1)
-                         Datas.Insert(i, item);
-                     else if (currentIndex != i)
-                         Datas.Move(currentIndex, i);
-                 }
-
-                 var sourceSet = new HashSet<ModelData>(source);
-
-                 for (int i = Datas.Count - 1; i >= 0; i--)
-                     if (!sourceSet.Contains(Datas[i]))
-                         Datas.RemoveAt(i);
-             });
+            await Application.Current.Dispatcher.InvokeAsync(() => Datas.SyncWith(source));
         }
 
         /// <summary>
@@ -742,12 +820,6 @@ namespace Toltech.App.ViewModels
                     $"Erreur lors de la suppression {data.Model}.",
                     true);
             }
-
-            await EventsManager.RaiseModelDataCrudAsync(new ModelDataCrudEvent
-            {
-                Operation = CrudOperation.Deleted,
-                EntityId = data.Id,
-            });
         }
 
         // Méthode privée commune
@@ -758,13 +830,6 @@ namespace Toltech.App.ViewModels
             {
                 HandleError(saveResult.Error); return;
             }
-
-            await EventsManager.RaiseModelDataCrudAsync(new ModelDataCrudEvent
-            {
-                Operation = CrudOperation.Updated,
-                Entities = toSave,
-            });
-
         }
 
         // Save un seul item
@@ -817,80 +882,19 @@ namespace Toltech.App.ViewModels
         #endregion
 
         #region CRUD Helper
-        private async Task CreatePartAndDatas()
+        private bool CanCreateData() => SelectedPartId is not null;
+
+        [RelayCommand(CanExecute = nameof(CanCreateData))]
+        private async Task CreateData()
         {
-            string nomPiece = "";
-
-            var dlg = new TemplateCreateWindow(
-                TemplateCreateWindowType.Part,
-                null);
-
-            if (dlg.ShowDialog() == true)
-            {
-                nomPiece = dlg.EnteredName;
-            }
-
-            if (string.IsNullOrWhiteSpace(nomPiece))
+            if (SelectedPartId is null)
                 return;
-
-            var createResult = await _domainService.CreatePartAndDatasAsync(nomPiece);
-            if (createResult.IsFailure)
-            {
-                HandleError(createResult);
-                return;
-            }
-
-            // Réaffiche la part créée
-            SelectedPartId = createResult.Value.Part.Id;
-
-
-            await EventsManager.RaisePartCrudAsync(new PartCrudEvent
-            {
-                Operation = CrudOperation.Added,
-                Entity = createResult.Value.Part
-            });
-
-            await EventsManager.RaiseModelDataCrudAsync(new ModelDataCrudEvent
-            {
-                Operation = CrudOperation.Added,
-                Entities = createResult.Value.Datas  // liste complète des datas créées
-            });
-
-        }
-
-        private async Task CreateData(int idPartActif)
-        {
             if (!ModelValidationHelper.CheckModelActif(true))
                 return;
 
-            // 1. UI optimistic
-            var placeholder = new ModelData
-            {
-                Model = "...",
-                Active = true
-            };
-
-            await AddItem(placeholder, idPartActif);
-
-            // 2. appel métier
-            var result = await _domainService.CreateDataAsync(idPartActif);
+            var result = await _domainService.CreateLinkageAsync(SelectedPartId.Value, SelectedLinkage.Type);
             if (result.IsFailure)
-            {
-                await RemoveItem(placeholder, idPartActif);
                 HandleError(result);
-                return;
-            }
-
-            // 4. hydration
-            placeholder.LoadFromDb(result.Value);
-
-            await EventsManager.RaiseModelDataCrudAsync(new ModelDataCrudEvent
-            {
-                Operation = CrudOperation.Added,
-                Entity = result.Value,
-                ParentId = idPartActif
-            });
-
         }
 
         // Supprimer pièce du modèle TODO
@@ -941,18 +945,6 @@ namespace Toltech.App.ViewModels
                 SelectedPartId = null;
             }
 
-            await EventsManager.RaisePartCrudAsync(new PartCrudEvent
-            {
-                Operation = CrudOperation.Deleted,
-                EntityId = partId
-            });
-
-            await EventsManager.RaiseModelDataCrudAsync(new ModelDataCrudEvent
-            {
-                Operation = CrudOperation.Deleted,
-                EntityIds = success.Value.Datas?.Select(d => d.Id).ToList()  // liste complète des datas supprimées
-            });
-
         }
 
         public async Task DeletePartById(int idPart)
@@ -968,12 +960,6 @@ namespace Toltech.App.ViewModels
             {
                 SelectedPartId = null;
             }
-
-            await EventsManager.RaisePartCrudAsync(new PartCrudEvent
-            {
-                Operation = CrudOperation.Deleted,
-                EntityId = idPart
-            });
 
         }
 
@@ -1007,24 +993,6 @@ namespace Toltech.App.ViewModels
             _dialog.Info(checkResult.Value.SuccessMessage, Loc("Title_ValidationSuccess"));
         }
 
-        public async Task UpdateFixedPartAsync(Part part)
-        {
-            if (part is null)
-                return;
-
-            var results = await _domainService.UpdateFixedPartAsync(part);
-            if (results.IsFailure)
-            {
-                HandleError(results);
-            }
-
-            await EventsManager.RaisePartCrudAsync(new PartCrudEvent
-            {
-                Operation = CrudOperation.Updated,
-                Entities = results.Value,
-                Source = EventSource.Data
-            });
-        }
 
         #endregion
 

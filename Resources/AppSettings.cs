@@ -44,7 +44,21 @@ namespace Toltech.App.Resources
         public static event EventHandler<UnitsChangedEventArgs>? UnitsChanged;
 
         // General settings
-        public SupportedLanguage Language { get; set; } = SupportedLanguage.fr;
+        private SupportedLanguage _language = SupportedLanguage.fr;
+        public SupportedLanguage Language
+        {
+            get => _language;
+            set
+            {
+                if (_language == value) return;
+                _language = value;
+                Notify();
+                Notify(nameof(FlagPath));
+            }
+        }
+
+        public string FlagPath => LanguageHelper.GetInfo(Language).FlagPath;
+
         private AppTheme _theme = AppTheme.System;
         public AppTheme Theme
         {

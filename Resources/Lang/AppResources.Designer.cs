@@ -313,6 +313,15 @@ namespace Toltech.App.Resources.Lang {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à  Create a linkage.
+        /// </summary>
+        public static string CreateLinkage {
+            get {
+                return ResourceManager.GetString("CreateLinkage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à Create.
         /// </summary>
         public static string CreateWord {
@@ -1875,6 +1884,15 @@ namespace Toltech.App.Resources.Lang {
         public static string ToolTipPart {
             get {
                 return ResourceManager.GetString("ToolTipPart", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à  Model Tree.
+        /// </summary>
+        public static string TreeOfModel {
+            get {
+                return ResourceManager.GetString("TreeOfModel", resourceCulture);
             }
         }
         

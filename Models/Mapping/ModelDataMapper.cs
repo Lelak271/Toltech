@@ -241,23 +241,12 @@ namespace Toltech.App.Models.Mapping
                 CoordV = req.CoordV,
                 CoordW = req.CoordW,
 
-                //CoordU2 = req.CoordU2,
-                //CoordV2 = req.CoordV2,
-                //CoordW2 = req.CoordW2,
-
-                Tol1 = req.tol1,
-                Tol2 = req.tol2,
-
                 IdTol1 = req.Id_tol1,
                 IdTol2 = req.Id_tol2,
-
-                CheckBox1 = req.CheckBox1,
-                CheckBox2 = req.CheckBox2,
 
                 PartReq1Id = req.PartReq1Id,
                 PartReq2Id = req.PartReq2Id,
 
-                Commentaire = req.Commentaire
             };
         }
 
@@ -272,10 +261,6 @@ namespace Toltech.App.Models.Mapping
             return new ComputePart
             {
                 Id = part.Id,
-                NamePart = part.NamePart,
-                MasseVol = part.MasseVol,
-                ImagePart = part.ImagePart,
-                Comment = part.Comment,
                 IsFixed = part.IsFixed,
                 IsActive = part.IsActive
             };

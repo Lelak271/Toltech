@@ -5,6 +5,7 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Toltech.App.Models;
 using Toltech.App.Resources;
 using Toltech.App.Services;
@@ -42,8 +43,10 @@ namespace Toltech.App.ViewModels
 
         public static ILoggerService _logger;
         public ILoggerService Logger => _logger;
+        public IMessenger Messenger => App.Messenger;
 
         private AppSettings _appSettings;
+        public AppSettings AppSettings => _appSettings;
 
         private ResuxSerializer _resuxSerializer;
 
@@ -75,6 +78,8 @@ namespace Toltech.App.ViewModels
 
         #region Pages Instances & Navigation
 
+        public bool IsTreeViewVisible => SelectedTabIndex is 2 or 3;
+
         private int _selectedTabIndex;
         public int SelectedTabIndex
         {
@@ -84,16 +89,23 @@ namespace Toltech.App.ViewModels
                 if (_selectedTabIndex == value)
                     return;
 
+                // Mémorise l'ancien état de visibilité.
+                bool wasTreeViewVisible = IsTreeViewVisible;
+
                 _selectedTabIndex = value;
 
                 OnPropertyChanged(nameof(SelectedTabIndex));
 
+                // Notifie uniquement si la visibilité a réellement changé.
+                if (wasTreeViewVisible != IsTreeViewVisible)
+                    OnPropertyChanged(nameof(IsTreeViewVisible));
+
+                Debug.WriteLine($"{IsTreeViewVisible.ToString()}");
                 SelectedView = GetOrCreatePage(value);
             }
         }
 
         private readonly Dictionary<object, FrameworkElement> _pageCache = new();
-
 
         private FrameworkElement? _selectedView;
 
@@ -177,7 +189,7 @@ namespace Toltech.App.ViewModels
             DatabaseService = new DatabaseService(); // Instance Unique
 
             MetaModelDatabaseService = new MetaModelDatabaseService(); // Instance Unique
-            MetaModelSyncService = new MetaModelSyncService(MetaModelDatabaseService, DatabaseService);
+            MetaModelSyncService = new MetaModelSyncService(MetaModelDatabaseService, DatabaseService, Messenger);
 
             ComputeEngine = computeEngine; // Instance Unique
             ComputeValidationService = new ComputeValidationService(ComputeEngine, DatabaseService); // Instance QUASI Unique => Page Resultats
@@ -190,21 +202,20 @@ namespace Toltech.App.ViewModels
                 DatabaseService,
                 MetaModelDatabaseService,
                 ComputeValidationService,
+                Messenger,
                 _logger
                 ); // Instance Unique
 
             TreeNodeService = new TreeNodeService(DatabaseService, DomainService);
             NodeSyncService = new NodeSyncService(DatabaseService);
 
-
             LoadVM();
 
             ModelsVM.PropertyChanged += OnModelsVMPropertyChanged;
 
             SubscribeToModelManagerEvents();
-            _resuxSerializer = new ResuxSerializer();
 
-            LoadToDoItems();
+            _resuxSerializer = new ResuxSerializer();
 
             StatusBarVM = new LogViewerViewModel(App.Logger);
 
@@ -214,9 +225,9 @@ namespace Toltech.App.ViewModels
         private void LoadVM()
         {
             TreeViewViewModel = new TreeViewAreaV3ViewModel(this, TreeNodeService, NodeSyncService);
-            RequirementVM = new RequirementsViewModel(this, DomainService, TreeViewViewModel);
+            RequirementVM = new RequirementsViewModel(this, DomainService);
             PartVM = new PartsViewModel(this);
-            DataVM = new DatasViewModel(this, TreeViewViewModel);
+            DataVM = new DatasViewModel(this);
             HomeVM = new HomePageViewModel();
             ModelsVM = new ModelsViewModel(this);
             ResultsVM = new ResultsViewModel(this, RequirementVM);
@@ -232,19 +243,47 @@ namespace Toltech.App.ViewModels
         }
         #endregion
 
-        #region Modèle actif / Pièce active
+        #region Messenger TreeView
 
-        private string _modelActif;
-        public string ModelActif => ModelsVM.SelectedModel?.FilePathModel ?? "";
+        private void OnNodeDoubleClicked(NodeDoubleClickedMessage m)
+        {
+            if (m.Type == NodesDefinition.NodeType.RequirementNode)
+                SelectedTabIndex = 3;
+            if (m.Type == NodesDefinition.NodeType.PartNode || m.Type == NodesDefinition.NodeType.DataNode)
+                SelectedTabIndex = 2;
 
-        public string ModelName => ModelsVM.SelectedModel?.NameData ?? "";
+        }
 
+        #endregion
 
+        #region  Binding vers les propriétés de PartVM pour faciliter le binding dans l'UI
 
-        // Pour faciliter le binding dans l'UI directement sur la liste de parts
         public ObservableCollection<Part> Parts => PartVM.Parts;
 
 
+        #endregion
+
+        #region Binding vers les propriétés de ModelsVM pour faciliter le binding dans l'UI
+
+        private void OnModelsVMPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(ModelsViewModel.NumberOfParts) ||
+                e.PropertyName == nameof(ModelsViewModel.NumberOfReq))
+            {
+                OnPropertyChanged(e.PropertyName);
+            }
+            if (e.PropertyName == nameof(ModelsViewModel.SelectedModel))
+            {
+                OnPropertyChanged(nameof(ModelActif));
+                OnPropertyChanged(nameof(ModelName));
+            }
+
+        }
+
+        public int NumberOfParts => ModelsVM.NumberOfParts;
+        public int NumberOfReq => ModelsVM.NumberOfReq;
+        public string ModelActif => ModelsVM.SelectedModel?.FilePathModel ?? "";
+        public string ModelName => ModelsVM.SelectedModel?.NameData ?? "";
         #endregion
 
         #region Fichier Resx
@@ -288,39 +327,12 @@ namespace Toltech.App.ViewModels
 
         #endregion
 
-        #region Nombre de Parts & Requests + Liste de pièces
-
-        private void OnModelsVMPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName == nameof(ModelsViewModel.NumberOfParts) ||
-                e.PropertyName == nameof(ModelsViewModel.NumberOfReq))
-            {
-                OnPropertyChanged(e.PropertyName);
-            }
-            if (e.PropertyName == nameof(ModelsViewModel.SelectedModel))
-            {
-                OnPropertyChanged(nameof(ModelActif)); // propriété MainVM
-                OnPropertyChanged(nameof(ModelName)); // propriété MainVM
-            }
-
-        }
-
-        public int NumberOfParts => ModelsVM.NumberOfParts;
-        public int NumberOfReq => ModelsVM.NumberOfReq;
-
-        #endregion
-
         #region ModelManager Events
 
         private void SubscribeToModelManagerEvents()
         {
-            //ModelManager.OnModelChanged += model =>
-            //{
-            //    Application.Current.Dispatcher.Invoke(() =>
-            //    {
-            //        ModelActif = model as string;
-            //    });
-            //};
+            Messenger.Register<MainViewModel, NodeDoubleClickedMessage>(
+                   this, static (r, m) => r.OnNodeDoubleClicked(m));
 
             ModelManager.FilePathResxChanged += filresx =>
             {
@@ -332,29 +344,6 @@ namespace Toltech.App.ViewModels
 
         }
 
-
-        #endregion
-
-
-
-        #region Provisoire ToDoItem
-
-        /// Classe représentant un élément de type ToDo.
-        public class ToDoItem
-        {
-            public string Title { get; set; }
-            public string Description { get; set; }
-            public bool IsDone { get; set; }
-        }
-
-
-        public ObservableCollection<ToDoItem> ToDoItems { get; set; } = new();
-        public void LoadToDoItems()
-        {
-            ToDoItems.Add(new ToDoItem { Title = "Ajouter glisser-déposer pour panels", IsDone = false });
-            ToDoItems.Add(new ToDoItem { Title = "Intégrer TreeView interactif", IsDone = false });
-            ToDoItems.Add(new ToDoItem { Title = "Binding dynamique des modèles", IsDone = false });
-        }
 
         #endregion
 
@@ -400,7 +389,6 @@ namespace Toltech.App.ViewModels
 
         public ICommand LoadDatasCommand => DataVM.LoadCommand;
         public ICommand CreatePartCommand => DataVM.CreatePartCommand;
-        public ICommand CreateDataCommand => DataVM.CreateDataCommand;
         public ICommand ShowWindowDeletePartCommand => DataVM.ShowWindowDeletePartCommand;
         public ICommand DeletePartCommand => DataVM.DeletePartCommand;
         public ICommand CheckIsoPartCommand => DataVM.CheckIsoPartCommand;

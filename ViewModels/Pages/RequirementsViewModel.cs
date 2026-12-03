@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Toltech.App.Models;
 using Toltech.App.Properties;
 using Toltech.App.Services;
@@ -12,7 +13,8 @@ using Toltech.App.Services.Notification;
 using Toltech.App.Utilities;
 using Toltech.App.Views.Controls.TreeView;
 using static Toltech.App.Models.NodesDefinition;
-using static Toltech.App.Services.EventsManager;
+
+using static Toltech.App.Utilities.TreeNodeService;
 using TtCore = Toltech.App.ViewModels;
 
 namespace Toltech.App.ViewModels
@@ -62,8 +64,22 @@ namespace Toltech.App.ViewModels
         #endregion
 
         #region Properties
+
+        #region Binding from MainVM
         public int NumberOfParts => MainVM.NumberOfParts;
         public int NumberOfReq => MainVM.NumberOfReq;
+
+        private void OnMainVMPropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            switch (e.PropertyName)
+            {
+                case nameof(MainViewModel.NumberOfParts):
+                case nameof(MainViewModel.NumberOfReq):
+                    OnPropertyChanged(e.PropertyName);
+                    break;
+            }
+        }
+        #endregion
 
         private Requirements _selectedRequirement;
         public Requirements SelectedRequirement
@@ -93,6 +109,7 @@ namespace Toltech.App.ViewModels
                 }
             }
         }
+
         private string _currentFolder;
         public string CurrentFolder
         {
@@ -106,7 +123,7 @@ namespace Toltech.App.ViewModels
                 }
             }
         }
-      
+
         private int? _currentFolderId;
         public int? CurrentFolderId
         {
@@ -183,15 +200,14 @@ namespace Toltech.App.ViewModels
         #endregion
 
         #region Constructor
-        public RequirementsViewModel(MainViewModel mainVM, DomainService domainService, TreeViewAreaV3ViewModel treeVM)
-        {
-            TreeVM = treeVM;
 
+        public RequirementsViewModel(MainViewModel mainVM, DomainService domainService)
+        {
             _domainService = domainService;
             _mainVM = mainVM;
             _notificationService = App.NotificationService;
-
             _uiSettings = App.UiSettings;
+
             FilteredRequirements = new ListCollectionView(Requirements);
             FilteredRequirements.Filter = FilterRequirement;
 
@@ -214,175 +230,114 @@ namespace Toltech.App.ViewModels
             DeleteRequirementCommand = new TtCore.AsyncRelayCommand(DeleteRequirementAsync);
             #endregion
 
+            #region Messaging
+            Messenger.Register<RequirementsViewModel, ModelOpenedMessage>(
+                this, static (r, m) => r.OnModelOpened(m));
+
+            Messenger.Register<RequirementsViewModel, RequirementChangedMessage>(
+                this, static (r, m) => r.OnRequirementChanged(m));
+
+            Messenger.Register<RequirementsViewModel, NodeDoubleClickedMessage>(
+                this, static (r, m) => r.OnNodeDoubleClicked(m));
+
+            Messenger.Register<RequirementsViewModel, NodeDragDropMessage>(
+                this, static (r, m) => r.OnNodeDragDrop(m));
+
+            Messenger.Register<RequirementsViewModel, NodeChangedMessage>(
+                this, static (r, m) => r.OnNodeChanged(m));
+            #endregion
+
             _mainVM.PropertyChanged += OnMainVMPropertyChanged;
-
-            EventsManager.ModelOpened += OnModelOpenWrapper;
-
-            EventsManager.NodeChanged += OnNodeChangedAsync;
-
-            TreeVM.PropertyChanged += OnTreePropertyChanged;
-        }
-
-
-        #endregion
-
-        #region Main Event Function
-
-        // Chaque VM abonnée traduit selon son domaine
-        private async Task OnNodeChangedAsync(NodeChangedEvent e)
-        {
-            switch (e.Type)
-            {
-                case NodeType.RequirementNode:
-                    await OnRequirementCrudAsync(new RequirementCrudEvent
-                    {
-                        Operation = e.Operation,
-                        Source = e.Source,
-                        EntityId = e.LinkedOriginalId,
-                        Entity = e.Operation == CrudOperation.Updated
-                            ? new Requirements { Id_req = e.LinkedOriginalId, NameReq = e.NewName }
-                            : null
-                    });
-                    break;
-
-
-            }
-        }
-
-        private async Task OnRequirementCrudAsync(RequirementCrudEvent e)
-        {
-            switch (e.Operation)
-            {
-                case CrudOperation.Added:
-                    await ReloadSafe();
-                    break;
-
-                case CrudOperation.Deleted:
-                    var idsToInvalidate = e.EntityIds?.Any() == true
-                        ? e.EntityIds
-                        : e.EntityId > 0
-                            ? new List<int> { e.EntityId }
-                            : null;
-
-                    if (idsToInvalidate is not null)
-                        await RefreshFromNodeFolderAsync(_currentFolderNode);
-
-                    ApplyFilterAndSort();
-                    break;
-
-                case CrudOperation.Updated:
-                    var updatedReqs = e.Entities?.Any() == true
-                        ? e.Entities
-                        : e.Entity is not null
-                            ? new List<Requirements> { e.Entity }
-                            : null;
-
-                    if (updatedReqs is null) break;
-
-                    foreach (var updated in updatedReqs)
-                    {
-                        var existing = Requirements.FirstOrDefault(r => r.Id_req == updated.Id_req);
-                        if (existing is null) continue;
-
-                        if (updated.NameReq is not null)
-                            existing.NameReq = updated.NameReq;
-                    }
-
-                    ApplyFilterAndSort();
-                    break;
-            }
-        }
-
-
-        /// <summary>
-        /// Handles changes to the tree selection and applies filtering based on the selected requirement node. 
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">Event data containing information about the property change.</param>
-        private async void OnTreePropertyChanged(object sender, PropertyChangedEventArgs e)
-        {
-            try
-            {
-                switch (e.PropertyName)
-                {
-                    case nameof(TreeVM.DoubleClickedNode):
-                        if (TreeVM.DoubleClickedNode?.Type == NodeType.RequirementNode)
-                        {
-                            await RefreshFromNodeReqAsync(TreeVM.DoubleClickedNode);
-                        }
-                        break;
-
-                    case nameof(TreeVM.LastDragDrop):
-                        var drop = TreeVM.LastDragDrop;
-                        if (drop is null) return;
-
-                        var drags = drop.RequirementSourceNodes;
-                        if (!drags.Any()) return;
-
-                        // Refresh uniquement si le dossier courant est concerné
-                        bool targetIsCurrentFolder = drop.TargetNode?.ParentId == _currentFolderId;
-                        bool dragFromCurrentFolder = drags.Any(n => n.ParentId == _currentFolderId);
-
-                        await RefreshFromNodeFolderAsync(_currentFolderNode);
-
-                        break;
-
-
-                        //case nameof(TreeVM.LastNodeChanged):
-                        //    await HandleNodeChangedAsync(TreeVM.LastNodeChanged);
-                        //    break;
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[ReqVM] OnTreePropertyChanged : {ex.Message}");
-            }
-        }
-        private async Task RefreshFromNodeFolderAsync(NodesDefinition folderNode)
-        {
-            var result = await TreeVM.GetRequirementsOfFolderAsync(folderNode);
-            if (result is null) return;
-
-            _treeFilterIds = new HashSet<int>(result.RequirementIds);
-            CurrentFolderNode = result.FolderNode;
-            CurrentFolder = CurrentFolderNode.NodeName;
-            CurrentFolderId = CurrentFolderNode.Id;
-            ApplyFilterAndSort();
-        }
-        private async Task RefreshFromNodeReqAsync(NodesDefinition nodeReq)
-        {
-            var result = await TreeVM.GetFolderRequirementsAsync(nodeReq);
-            if (result is null) return;
-
-            _treeFilterIds = new HashSet<int>(result.RequirementIds);
-            CurrentFolderNode = result.FolderNode;
-            CurrentFolder = CurrentFolderNode.NodeName;
-            CurrentFolderId = CurrentFolderNode.Id;
-            ApplyFilterAndSort();
-        }
-
-        private async Task OnModelOpenWrapper(ModelOpenedEvent e)
-        {
-            RestoreCache();
-            await ReloadSafe();
-        }
-
-        private void OnMainVMPropertyChanged(object? sender, PropertyChangedEventArgs e)
-        {
-            if (e.PropertyName == nameof(MainVM.NumberOfParts) ||
-                e.PropertyName == nameof(MainVM.NumberOfReq))
-            {
-                OnPropertyChanged(e.PropertyName);
-            }
         }
 
         #endregion
 
-        #region Filter View
+        #region Entrées : messages reçus  
 
-        private HashSet<int>? _treeFilterIds = new(); // entrée TreeView
+        private void OnRequirementChanged(RequirementChangedMessage m)
+            => OnUi(() => ApplyRequirementChange(m.Operation, m.ReqIds, m.Entities));
+
+        private void OnModelOpened(ModelOpenedMessage m)
+            => RunSafeAsync(ReloadSafe, nameof(OnModelOpened));
+
+        private void OnNodeDoubleClicked(NodeDoubleClickedMessage m)
+        {
+            if (m.Type != NodeType.RequirementNode)
+                return;
+
+            RunSafeAsync(() => RefreshFromNodeReqAsync(m.IdNode), nameof(OnNodeDoubleClicked));
+        }
+
+        private void OnNodeDragDrop(NodeDragDropMessage m)
+        {
+            if (m.RequirementSourceNodes.Count == 0 || _currentFolderNode is null)
+                return;
+
+            RunSafeAsync(() => RefreshFromNodeReqAsync(_currentFolderNode.Id), nameof(OnNodeDragDrop));
+        }
+
+        private void OnNodeChanged(NodeChangedMessage m)
+        {
+            if (m.Type != NodeType.RequirementNode)
+                return;
+
+            RunSafeAsync(() => SyncRequirementFromNodeAsync(m), nameof(OnNodeChanged));
+        }
+
+        private async Task SyncRequirementFromNodeAsync(NodeChangedMessage m)
+        {
+            if (m.Operation == CrudOperation.Deleted)
+            {
+                OnUi(() => ApplyRequirementChange(m.Operation, [m.LinkedOriginalId], null));
+                return;
+            }
+
+            var updated = await _domainService.GetReqByIdAsync(m.LinkedOriginalId);
+            if (updated == null)
+                return;
+
+            OnUi(() => ApplyRequirementChange(m.Operation, [m.LinkedOriginalId], [updated.Value]));
+        }
+
+        #endregion
+
+        #region Dossier courant : filtre et ordre issus de l'arbre
+
+        // null = aucun dossier sélectionné (tout afficher) ; vide = dossier sans exigence (rien afficher)
+        private HashSet<int>? _treeFilterIds;
+        private RequirementIdOrderComparer? _treeComparer;   // reconstruit seulement quand le dossier change
+
         private bool HasTreeFilter => _treeFilterIds is not null;
         private bool ContainsReq(int id) => _treeFilterIds?.Contains(id) ?? false;
+
+        private Task RefreshFromNodeReqAsync(int nodeId)
+            => RefreshAsync(() => MainVM.TreeNodeService.GetFolderRequirementsAsync(nodeId));
+
+        private async Task RefreshAsync(Func<Task<FolderRequirementsResult?>> query)
+        {
+            var result = await query();
+            if (result is null)
+                return;
+
+            ApplyFolderResult(result);
+        }
+
+        private void ApplyFolderResult(FolderRequirementsResult result) => OnUi(() =>
+        {
+            _treeFilterIds = new HashSet<int>(result.RequirementIds);
+            _treeComparer = new RequirementIdOrderComparer(result.RequirementIds);   // ordre de l'arbre
+
+            CurrentFolderNode = result.FolderNode;
+            CurrentFolder = result.FolderNode.NodeName;
+            CurrentFolderId = result.FolderNode.Id;
+
+            ApplyFilterAndSort();
+        });
+
+        #endregion
+
+        #region Vue filtrée : modes d'affichage, recherche, tri
+
         public enum RequirementViewMode { All, TreeOnly, SearchOnly }
 
         public IReadOnlyList<RequirementViewMode> ViewModes { get; }
@@ -436,35 +391,44 @@ namespace Toltech.App.ViewModels
             _ => true
         };
 
-        private void ApplyFilterAndSort()
+        private void ApplyFilterAndSort() => OnUi(() =>
         {
-            using (FilteredRequirements.DeferRefresh())
-            {
-                FilteredRequirements.Filter = FilterRequirement;
-                FilteredRequirements.CustomSort = HasTreeFilter
-                    ? new RequirementIdOrderComparer(_treeFilterIds!)
+            // Le tri de l'arbre n'a de sens que dans la vue « arbre »
+            FilteredRequirements.CustomSort =
+                ViewMode == RequirementViewMode.TreeOnly && HasTreeFilter
+                    ? _treeComparer
                     : null;
-            }
+
+            RefreshFilteredView();   // nécessaire : le résultat du prédicat a pu changer
+        });
+
+        /// <summary>Unique point de rafraîchissement de la vue filtrée.</summary>
+        private void RefreshFilteredView()
+        {
+            // Refresh() lève une InvalidOperationException si une ligne du DataGrid est en cours d'édition
+            if (!FilteredRequirements.IsEditingItem && !FilteredRequirements.IsAddingNew)
+                FilteredRequirements.Refresh();
         }
 
         #endregion
 
-        #region Load UI
+        #region Données : alignement de Requirements et chargement
 
         private CancellationTokenSource? _reloadCts;
-        private List<Requirements> _cache = new();
 
         private async Task ReloadSafe()
         {
-            _reloadCts?.Cancel();
-            _reloadCts = new CancellationTokenSource();
+            var cts = new CancellationTokenSource();
+            var previous = Interlocked.Exchange(ref _reloadCts, cts);
+            previous?.Cancel();
+            previous?.Dispose();
 
             try
             {
-                await Task.Delay(100, _reloadCts.Token);
-                await LoadAsync(_reloadCts.Token);
+                await Task.Delay(100, cts.Token);
+                await LoadAsync(cts.Token);
             }
-            catch (TaskCanceledException) { }
+            catch (OperationCanceledException) { }   // couvre aussi TaskCanceledException
         }
 
         public async Task LoadAsync(CancellationToken token = default)
@@ -481,89 +445,134 @@ namespace Toltech.App.ViewModels
             }
             token.ThrowIfCancellationRequested();
 
-            _cache = loadResult.Value;
+            OnUi(() => SyncCollection(loadResult.Value));
 
-            token.ThrowIfCancellationRequested();
-
-            _treeFilterIds = new HashSet<int>(); // reset filtre arbre
-
-            await SyncCollectionAsync(_cache);
-
-            ApplyFilterAndSort();
+            if (CurrentFolderNode is not null)
+                await RefreshFromNodeReqAsync(CurrentFolderNode.Id);   // réapplique le filtre du dossier courant
+            else
+                ApplyFilterAndSort();
         }
 
-        public async Task AddItemAsync(Requirements newItem)
+        /// <summary>
+        /// Applique un changement reçu (message du service ou nœud de l'arbre) sur Requirements.
+        /// À appeler sur le thread UI : la lecture de Requirements et son application se font dans le même tour,
+        /// donc aucun autre message ne peut s'intercaler.
+        /// </summary>
+        private void ApplyRequirementChange(
+            CrudOperation operation,
+            IReadOnlyList<int> ids,
+            IReadOnlyList<Requirements>? entities)
         {
-            _cache.Add(newItem);
-            _treeFilterIds.Add(newItem.Id_req); // Ajout à la vue courante
-            await SyncCollectionAsync(_cache);
-            ApplyFilterAndSort();
+            var source = Requirements.ToList();   // état actuel + changement reçu = nouvelle source
+
+            if (operation == CrudOperation.Deleted)
+            {
+                source.RemoveAll(r => ids.Contains(r.Id_req));
+            }
+            else if (entities is not null)
+            {
+                foreach (var e in entities)
+                {
+                    var index = source.FindIndex(r => r.Id_req == e.Id_req);
+                    if (index >= 0) source[index] = e;   // sera copiée dans l'élément existant
+                    else source.Add(e);
+                }
+            }
+            else
+            {
+                return;   // ids seulement : rien à appliquer
+            }
+
+            SyncCollection(source);
+            RefreshFilteredView();   // un Updated peut changer ce que filtrent NameReq / Commentaire
         }
 
-        public async Task RemoveItemAsync(Requirements item)
-        {
-            int previousIndex = _cache.IndexOf(item);
-            if (previousIndex == -1) return;
-
-            _cache.RemoveAt(previousIndex);
-            await SyncCollectionAsync(_cache);
-            ApplyFilterAndSort();
-        }
-
-        private async Task SyncCollectionAsync(List<Requirements> source)
+        /// <summary>
+        /// Aligne Requirements (et la sélection) sur la source : insertion, mise à jour en place, ordre, suppression.
+        /// Sert au chargement complet comme aux changements incrémentaux. À appeler sur le thread UI.
+        /// </summary>
+        private void SyncCollection(List<Requirements> source)
         {
             var dupes = Requirements.GroupBy(r => r.Id_req).Where(g => g.Count() > 1);
             if (dupes.Any()) Debug.WriteLine($"[DUPE] {string.Join(", ", dupes.Select(g => g.Key))}");
 
-            await Application.Current.Dispatcher.InvokeAsync(() =>
+            // Mise à jour ou insertion
+            for (int i = 0; i < source.Count; i++)
             {
-                // Mise à jour ou insertion
-                for (int i = 0; i < source.Count; i++)
+                var incoming = source[i];
+
+                // Chercher par Id, pas par référence
+                int current = -1;
+                for (int j = 0; j < Requirements.Count; j++)
                 {
-                    var incoming = source[i];
-
-                    // Chercher par Id, pas par référence
-                    int current = -1;
-                    for (int j = 0; j < Requirements.Count; j++)
+                    if (Requirements[j].Id_req == incoming.Id_req)
                     {
-                        if (Requirements[j].Id_req == incoming.Id_req)
-                        {
-                            current = j;
-                            break;
-                        }
-                    }
-
-                    if (current == -1)
-                    {
-                        // Nouvel élément → insérer
-                        Requirements.Insert(i, incoming);
-                    }
-                    else
-                    {
-                        // Élément existant → mettre à jour ses propriétés
-                        // pour garder le même objet (et donc les bindings)
-                        Requirements[current].LoadFromDb(incoming);
-
-                        if (current != i)
-                            Requirements.Move(current, i);
+                        current = j;
+                        break;
                     }
                 }
 
-                // Supprimer les éléments absents de source
-                var sourceIds = new HashSet<int>(source.Select(r => r.Id_req));
-                for (int i = Requirements.Count - 1; i >= 0; i--)
-                    if (!sourceIds.Contains(Requirements[i].Id_req))
-                        Requirements.RemoveAt(i);
-            });
+                if (current == -1)
+                {
+                    Requirements.Insert(i, incoming);              // nouvel élément
+                    continue;
+                }
 
+                var existing = Requirements[current];
+
+                // Même instance : rien à copier (une copie sur soi-même pourrait effacer IsDirty)
+                if (!ReferenceEquals(existing, incoming))
+                {
+                    if (existing.IsDirty && !existing.IsSaving)
+                    {
+                        existing.MarkOutOfSync();                  // modifications locales : on ne les écrase pas
+                    }
+                    else
+                    {
+                        existing.LoadFromDb(incoming);             // garde le même objet (et donc les bindings)
+                        existing.ClearDirty();                     // inutile si LoadFromDb le fait déjà
+                    }
+                }
+
+                if (current != i)
+                    Requirements.Move(current, i);
+            }
+
+            // Suppression des éléments absents de la source
+            var sourceIds = new HashSet<int>(source.Select(r => r.Id_req));
+            for (int i = Requirements.Count - 1; i >= 0; i--)
+            {
+                var item = Requirements[i];
+                if (sourceIds.Contains(item.Id_req))
+                    continue;
+
+                if (ReferenceEquals(SelectedRequirement, item))
+                    SelectedRequirement = null;                    // ne pas garder une sélection sur un élément retiré
+
+                Requirements.RemoveAt(i);
+            }
         }
 
-        public void RestoreCache()
+        #endregion
+
+        #region Utilitaires
+
+        // Si BaseViewModel définit déjà OnUi et RunSafeAsync (protected), supprime ces deux méthodes.
+
+        private static void OnUi(Action action)
         {
-            _cache.Clear();
+            var dispatcher = Application.Current.Dispatcher;
+            if (dispatcher.CheckAccess()) action();   // synchrone si on est déjà sur le thread UI
+            else dispatcher.Invoke(action);
         }
-        public bool HasUnsavedChanges()
-            => _cache.Any(r => r.IsDirty);
+
+        // Les messages sont synchrones : on lance le travail async ici,
+        // et on empêche toute exception de remonter (un async void non géré plante l'application).
+        private async void RunSafeAsync(Func<Task> action, string context)
+        {
+            try { await action(); }
+            catch (Exception ex) { Debug.WriteLine($"[ReqVM] {context} : {ex}"); }
+        }
 
         #endregion
 
@@ -571,31 +580,48 @@ namespace Toltech.App.ViewModels
         public async Task DeleteRequirementAsync()
         {
             MessageBox.Show("Fonction à créer");
-
         }
 
-        public async Task SaveAllReqAsync()
+
+        public Task SaveAllReqAsync()
+            => SaveAsync(
+                Requirements.Where(r => r.IsDirty).ToList(),
+                "Données sauvegardées pour les exigences.");
+
+        private async Task SaveAsync(IReadOnlyList<Requirements> items, string successMessage, bool onlyDirty = true)
         {
-            Debug.WriteLine("RequirementsViewModel - SaveAsync()");
-            var toSave = Requirements.Where(r => r.IsDirty).ToList();
-            if (toSave.Count == 0) return;
-
-            var saveResResult = await _domainService.SaveRequirementsAsync(toSave);
-            if (saveResResult.IsFailure)
-            {
-                HandleError(saveResResult);
+            // !IsSaving évite un double envoi (double clic, sauvegarde unique pendant une sauvegarde globale)
+            var toSave = items.Where(r => !r.IsSaving && (!onlyDirty || r.IsDirty)).ToList();
+            if (toSave.Count == 0)
                 return;
-            }
-            await SyncCollectionAsync(_cache);
 
-            _ = _notificationService.ShowNotifAsync("Données sauvegardées pour les exigences.");
+            Debug.WriteLine($"[ReqVM] SaveAsync() : {toSave.Count} exigence(s)");
 
-            await EventsManager.RaiseRequirementCrudAsync(new RequirementCrudEvent
+            foreach (var r in toSave)
+                r.MarkSaving();
+            CommandManager.InvalidateRequerySuggested();
+
+            try
             {
-                Operation = CrudOperation.Updated,
-                Entities = toSave,
-            });
+                var result = await _domainService.SaveRequirementsAsync(toSave);
+                if (result.IsFailure)
+                {
+                    HandleError(result);
+                    return;
+                }
 
+                // Le service a publié RequirementChangedMessage(Updated, ...) : Requirements est déjà à jour.
+                foreach (var r in toSave)
+                    r.ClearDirty();
+
+                _ = _notificationService.ShowNotifAsync(successMessage);
+            }
+            finally
+            {
+                foreach (var r in toSave)
+                    r.ClearSaving();
+                CommandManager.InvalidateRequerySuggested();
+            }
         }
 
         public async Task DeleteRequirementByIdAsync(int? idReq)
@@ -611,20 +637,12 @@ namespace Toltech.App.ViewModels
             if (!_dialog.Confirm($"Voulez-vous supprimer l'exigence {reqToDelete.Value.NameReq}"))
                 return;
 
-            var deleteResult = await _domainService.DeleteRequirementByIdAsync(idReq);
+            var deleteResult = await _domainService.DeleteRequirementAsync(reqToDelete.Value);
             if (deleteResult.IsFailure)
             {
                 HandleError(deleteResult);
                 return;
             }
-            await RemoveItemAsync(Requirements.FirstOrDefault(r => r.Id_req == idReq));
-
-            await EventsManager.RaiseRequirementCrudAsync(new RequirementCrudEvent
-            {
-                Operation = CrudOperation.Deleted,
-                EntityId = reqToDelete.Value.Id_req,
-            });
-
         }
 
         // 
@@ -639,36 +657,15 @@ namespace Toltech.App.ViewModels
             {
                 IsCreating = true;
 
-                var placeholder = new Requirements
-                {
-                    NameReq = "Req_temp",
-                    IsActive = true
-                };
+                var result = await _domainService.CreateRequirementAsync(/* ... */);
+                if (result.IsFailure) { HandleError(result); return; }
 
-                await AddItemAsync(placeholder);
+                // Le service a publié Added : la ligne est déjà dans Requirements.
+                var id = result.Value.Id_req;
+                _treeFilterIds?.Add(id);                 // visible dans la vue courante
+                FilteredRequirements.Refresh();
+                SelectedRequirement = Requirements.FirstOrDefault(r => r.Id_req == id);
 
-                var uiModel = await _domainService.CreateRequirementAsync();
-
-                if (uiModel.IsFailure)
-                {
-                    HandleError(uiModel);
-                    return;
-                }
-
-                _treeFilterIds.Remove(0);
-
-                placeholder.LoadFromDb(uiModel.Value);
-
-                _treeFilterIds.Add(placeholder.Id_req);
-
-                ApplyFilterAndSort();
-
-                await EventsManager.RaiseRequirementCrudAsync(
-                    new RequirementCrudEvent
-                    {
-                        Operation = CrudOperation.Added,
-                        Entity = uiModel.Value,
-                    });
             }
             finally
             {
@@ -677,25 +674,14 @@ namespace Toltech.App.ViewModels
         }
 
         #region Panel Button Function
-        public async Task SaveUniqueAsync(Requirements req)
-        {
-            Debug.WriteLine("RequirementsViewModel - SaveUniqueAsync(Requirements req)");
+        public Task SaveUniqueAsync(Requirements req)
+            => req is null
+                ? Task.CompletedTask
+                : SaveAsync(
+                    new[] { req },
+                    $"Données sauvegardées pour l'exigence {req.NameReq}.",
+                    onlyDirty: false);   // comme avant : sauvegarde même si l'exigence n'est pas marquée modifiée
 
-            var saveResult = await _domainService.SaveRequirementsAsync(new List<Requirements> { req });
-            if (saveResult.IsFailure)
-            {
-                HandleError(saveResult);
-                return;
-            }
-            _ = _notificationService.ShowNotifAsync($"Données sauvegardées pour l'exigence {req.NameReq}.");
-
-            await EventsManager.RaiseRequirementCrudAsync(new RequirementCrudEvent
-            {
-                Operation = CrudOperation.Updated,
-                Entity = req,
-            });
-
-        }
 
         private async Task RemoveUniqueAsync(Requirements reqToDelete)
         {
@@ -705,22 +691,12 @@ namespace Toltech.App.ViewModels
             if (!confirm)
                 return;
 
-            await RemoveItemAsync(reqToDelete);
-
             var removeResult = await _domainService.DeleteRequirementAsync(reqToDelete);
             if (removeResult.IsFailure)
             {
-                await AddItemAsync(reqToDelete);
                 HandleError(removeResult);
                 return;
             }
-
-            await EventsManager.RaiseRequirementCrudAsync(new RequirementCrudEvent
-            {
-                Operation = CrudOperation.Deleted,
-                EntityId = reqToDelete.Id_req,
-            });
-
         }
 
         private void ClearPanel(Requirements req)

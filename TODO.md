@@ -1,7 +1,7 @@
 ﻿# Next Steps
 ## Court terme
 
-
+ 
 	1. XXX pas forcement --- Migrer les loggers de `DatabaseService` vers `DomainService`
 2. Revoir le comportement du scroll sur le header Eyes
 	3. XXX Revoir la gestion du `IsDirty` sur la Combobox du `DataVm`
@@ -96,10 +96,68 @@ des liaiosn ou directions des liaisons)
 
 --- 
 04/11/2026 
-Mettre en place le meme patern pour la selection CAD sur le panel requirement
-Mettre drapeau en haut à droite ( voir si dll pourrait etre pertinent)
+Mettre en place le meme pattern pour la selection CAD sur le panel requirement
+		Mettre drapeau en haut à droite ( voir si dll pourrait être pertinent)
 Scroll à remettre en place pour les eyes button 
 Revoir la logique complete du treeview + epingler le tree 
 mettre en place le dernier modele en cours et la retenir la page finale avant fermeture
 Ajouter image sur db tolérance pour uniformiser les DB
 Traduction panel tolerance 
+
+08/11/2026
+Ajouter la fonction "double clic" sur la barre latérale du TreeView comme chez Excel
+Toujours dans le Treeview, comprendre pourquoi on ne peut renommer avec un tiret 
+		Trouver une solution pour que le texte de la combo box part1 et 2 soit toujours visible 
+Activer le tooltip
+Bug de Isdirty sur la DB Part lorsqu'on la Fixe depuis DataPage 
+		Changement de nom de part attention bug req et data 
+
+---
+09/11/2026
+tree qui affiche la selection de la part ou req, 
+complexe UI => ajout dune surbriance sur la/les datas visible a lecran
+---
+12/11/2026
+		passage en bus event, ne pas oublie  WeakReferenceMessenger.Default.UnregisterAll(this); 
+---
+15/11/2026 
+Création de req doit respecter le node parent duquel provient laction,
+et ne doit pas apparaitre dans l'ui siu ce nes pas le folder courant en vue 
+---
+19/11/2026
+ComboBex req a revoir
+Mettre en place la dir t2 poru les linkage
+Gestion multi point
+deplacer modele 
+definir les optios dans datas pour template et linkage
+Mettre en anglais le nom des link et template pour les tooltip 
+---
+25/11/2026
+Mettre en place icon pour decteter tolerance DB dans la cdc
+Mettre en place la vlaeur db si bool est true
+manipulation des tol possible
+reduction de la hauteur de lexpander des cdc 
+chargent auto apres calcul
+pourquoi la lifne na pas dinfluence ATTENTION
+mieux gerer comprtement de la view cdc 
+ameliration de la db tol en genral avec aspect iso 
++ lien cdc viewer plus tard
+mettre target sur exigence
++ revoir naming des proprietes Db attention au xaml 
++ fichier db obsolete 
+
+Methode stat dans Solver a implemeneter
+verifier stabiliter torsor car modification en ce jour
+cleaner code solver, 
+cleaner code JSON + uniformiser les class  
+
+
+29/11/2026
+
+		rajout de la contribution par exigence avec stat aussi 
+mettre les target dans panel req
+mettre barre hori pour pourcentage dune liaions 
+
+prednre req result complet pour stat est par reset localement 
+
+

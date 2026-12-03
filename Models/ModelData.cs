@@ -28,8 +28,6 @@ namespace Toltech.App.Models
         private double _coordV2;
         private double _coordW2;
 
-        private string _origine;
-        private string _extremite;
         private string _model;
 
         private bool _active;
@@ -39,10 +37,6 @@ namespace Toltech.App.Models
         private bool _checkBoxOri;
         private bool _checkBoxInt;
         private bool _checkBoxExtre;
-
-        private int _idTolOri;
-        private int _idTolInt;
-        private int _idTolExtre;
 
         private LinkageType _linkage = LinkageType.PointContact;
 
@@ -82,7 +76,7 @@ namespace Toltech.App.Models
             public static readonly Dictionary<LinkageType, int[]> Map = new()
             {
                 [LinkageType.PointContact] = new[] { 1 },
-                [LinkageType.LinearContact] = new[] { 1, 4 },
+                [LinkageType.LinearContact] = new[] { 1, 6 },
                 [LinkageType.AnnularContact] = new[] { 2, 3 },
                 [LinkageType.PlanarContact] = new[] { 1, 5, 6 },
                 [LinkageType.RevoluteContact] = new[] { 1, 2, 3, 5, 6 },

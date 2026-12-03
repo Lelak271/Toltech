@@ -1,14 +1,17 @@
 ﻿using System.Windows;
 using System.Windows.Controls;
+using Toltech.App.Models;
 using Toltech.App.ViewModels;
 
 namespace Toltech.App.FrontEnd.Controls
 {
     public partial class PartPanelWindow : Wpf.Ui.Controls.FluentWindow
     {
+        PartsViewModel ViewModel { get;  }
         public PartPanelWindow(PartsViewModel toleranceVM)
         {
             DataContext = toleranceVM;
+            ViewModel = toleranceVM;
 
             InitializeComponent();
         }
@@ -39,6 +42,18 @@ namespace Toltech.App.FrontEnd.Controls
             }
         }
 
+        private async void FixedPart_Checked(object sender, RoutedEventArgs e)
+        {
+            if (sender is not RadioButton radioButton)
+                return;
+
+            // Récupère la pièce associée à la ligne sélectionnée.
+            if (radioButton.DataContext is not Part part)
+                return;
+
+            // Demande au ViewModel de changer la pièce fixe.
+            await ViewModel.SetFixedPartAsync(ViewModel.FixedPart, part);
+        }
 
     }
 }

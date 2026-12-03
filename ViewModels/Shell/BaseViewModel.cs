@@ -1,12 +1,17 @@
 ﻿using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Messaging;
 using Toltech.App.Resources.Lang;
 using Toltech.App.Services.Dialog;
 using Toltech.App.Utilities.Result;
+using CommunityToolkit.Mvvm.Input;
+using Wpf.Ui.Controls;
 
 namespace Toltech.App.ViewModels
 {
-    public abstract class BaseViewModel : INotifyPropertyChanged, IDisposable
+    public abstract class BaseViewModel : ObservableObject, INotifyPropertyChanged, IDisposable
     {
       /// <summary>
       /// Provides access to dialog services for user interactions.
@@ -14,6 +19,8 @@ namespace Toltech.App.ViewModels
         protected readonly IDialogService _dialog = App.DialogService;
         protected string Loc(string key)=> LocalizationManager.Instance[key];
         public event PropertyChangedEventHandler PropertyChanged;
+
+        protected IMessenger Messenger { get; } = WeakReferenceMessenger.Default;
 
         protected void OnPropertyChanged([CallerMemberName] string propertyName = null)
         {
@@ -66,5 +73,28 @@ namespace Toltech.App.ViewModels
             _dialog.Error(result.Error, Loc("Title_Error"));
         }
 
+        #region UI Thread Helpers
+        protected static void OnUi(Action action)
+        {
+            var dispatcher = Application.Current.Dispatcher;
+            if (dispatcher.CheckAccess()) action();
+            else dispatcher.Invoke(action);
+        }
+
+        protected static Task OnUiAsync(Func<Task> action)
+        {
+            var dispatcher = Application.Current.Dispatcher;
+            return dispatcher.CheckAccess()
+                ? action()
+                : dispatcher.InvokeAsync(action).Task.Unwrap();
+        }
+
+        protected async void RunSafeAsync(Func<Task> action, string context)
+        {
+            try { await action(); }
+            catch (Exception ex) { _dialog.Error($"[{GetType().Name}] {context} : {ex}"); }
+        }
+
+        #endregion
     }
 }

@@ -175,6 +175,71 @@
     </Style>
 
 
+    <Style x:Key="TreeSplitterStyle" TargetType="GridSplitter">
+        <Setter Property="Width" Value="6"/>
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="VerticalAlignment" Value="Stretch"/>
+        <Setter Property="ResizeBehavior" Value="PreviousAndNext"/>
+        <Setter Property="Background" Value="#33000000"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Grid Background="Transparent">
+
+                        <!-- Ligne verticale fine -->
+                        <Border x:Name="Line"
+                                Width="2"
+                                HorizontalAlignment="Center"
+                                CornerRadius="1"
+                                Background="{TemplateBinding Background}"/>
+
+                        <!-- Poignée centrale : pastille sombre + 3 points -->
+                        <Border x:Name="Grip"
+                                Width="6"
+                                Height="36"
+                                CornerRadius="3"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Background="#CC1E1E1E">
+                            <StackPanel VerticalAlignment="Center"
+                                        HorizontalAlignment="Center">
+                                <Ellipse Width="2" Height="2" Fill="White" Opacity="0.7" Margin="0,2"/>
+                                <Ellipse Width="2" Height="2" Fill="White" Opacity="0.7" Margin="0,2"/>
+                                <Ellipse Width="2" Height="2" Fill="White" Opacity="0.7" Margin="0,2"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <ControlTemplate.Triggers>
+                        <!-- Survol : la ligne prend la couleur d'accent -->
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Line" Property="Background"
+                                    Value="{DynamicResource SystemAccentColorPrimaryBrush}"/>
+                            <Setter TargetName="Grip" Property="Background"
+                                    Value="{DynamicResource SystemAccentColorPrimaryBrush}"/>
+                        </Trigger>
+
+                        <!-- Pendant le glissement -->
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Line" Property="Background"
+                                    Value="{DynamicResource SystemAccentColorPrimaryBrush}"/>
+                            <Setter TargetName="Grip" Property="Background"
+                                    Value="{DynamicResource SystemAccentColorPrimaryBrush}"/>
+                        </Trigger>
+
+                        <!-- Désactivé (panneau désépinglé) : poignée masquée -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Grip" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Line" Property="Opacity" Value="0.4"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+
+    
     <Style x:Key="TabItemStyle" TargetType="TabItem">
         <!-- Définition par défaut -->
         <Setter Property="Background" Value="{DynamicResource TabItemBackgroundNormal}"/>
@@ -344,8 +409,8 @@
                     <ControlTemplate.Triggers>
                         <!-- État coché : mise en avant du groupe actif -->
                         <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentBrush}"/>
-                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource PrimaryBorderBrush}"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SystemAccentColorPrimaryBrush}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ControlFillColorDefaultBrush}"/>
                         </Trigger>
 
                         <!-- Survol souris (état non coché uniquement, pour ne pas gêner la lecture du coché) -->
@@ -355,6 +420,7 @@
 
                         <!-- Désactivé (type de tolérance non applicable à la liaison en cours) -->
                         <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Visibility" Value="Collapsed"/>
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PanelDataOffPrimaryBrush}"/>
                             <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
                             <Setter Property="Cursor" Value="No"/>

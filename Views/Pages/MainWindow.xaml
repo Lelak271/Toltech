@@ -1,17 +1,18 @@
 ﻿<ui:FluentWindow
     x:Class="Toltech.App.Views.MainWindow"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
     xmlns:local="clr-namespace:Toltech.App"
     xmlns:views="clr-namespace:Toltech.App.Views"
     xmlns:controls="clr-namespace:Toltech.App.FrontEnd.Controls"
-    xmlns:vm="clr-namespace:Toltech.App.ViewModels"
     xmlns:conv="clr-namespace:Toltech.App.Converters"
     xmlns:lang="clr-namespace:Toltech.App.Resources.Lang"
     xmlns:theme="clr-namespace:Toltech.App.Resources.ColorTheme"
+    xmlns:vm="clr-namespace:Toltech.App.ViewModels"
     x:Name="MainWindowApp"
-    Width="1200"
+    Width="1200" 
     Height="600"
     ExtendsContentIntoTitleBar="True"
     WindowBackdropType="None"
@@ -19,13 +20,13 @@
     WindowState="Normal"
     ResizeMode="CanResize"
     FlowDirection="LeftToRight"
-    >
+>
 
     <ui:FluentWindow.Resources>
 
         <conv:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter"/>
         <conv:BoolToGridLengthConverter x:Key="BoolToGridLengthConverter"/>
-
+        
         <!-- ===== Remplacement des RibbonGroupBox : GroupBox avec titre en bas ===== -->
         <Style x:Key="RibbonGroupStyle" TargetType="GroupBox">
             <Setter Property="Margin" Value="0,0,2,0"/>
@@ -219,21 +220,31 @@
             <DynamicResource ResourceKey="ApplicationBackgroundBrush"/>
         </Grid.Background>
 
+        <StackPanel x:Name="SettingsPrevious" Orientation="Horizontal" Panel.ZIndex="999" 
+                    Grid.Row="1" 
+                    VerticalAlignment="Top"
+                    HorizontalAlignment="Right"
+                    Margin="0,0,15,0">
+            
         <ToggleButton x:Name="ThemeToggle"
-                      Panel.ZIndex="999" 
-                      Grid.Row="0"
-                      Grid.RowSpan="2"
                       Style="{StaticResource ThemeToggleStyle}"
                       IsChecked="{Binding Source={x:Static local:App.Settings},
                                   Path=IsDark,
                                   Mode=TwoWay}"
-                       Margin="0,-100,30,0"
-                       VerticalAlignment="Center"
-                       HorizontalAlignment="Right"
+                       
                        ToolTip="Basculer entre mode clair et mode sombre"
-                       Click="ThemeChanged_Click" />
+                       Click="ThemeChanged_Click" 
+                      Margin="0 0 10 0 "/>
+       
+        <Image x:Name="AppFlag"
+               Grid.Row="1"
+               Width="32"
+               Height="32" 
+                  Source="{Binding AppSettings.FlagPath}"/>
+
+            </StackPanel>
         
-        <!-- ======================= TITLE BAR ======================= -->
+            <!-- ======================= TITLE BAR ======================= -->
         <!-- Les boutons Minimize / Maximize / Close sont gérés nativement par WPF-UI -->
         <ui:TitleBar x:Name="AppTitleBar"
              Grid.Row="0"
@@ -252,7 +263,7 @@
             <TabItem Header="{lang:Loc RibbonTabModel}">
                 <StackPanel Orientation="Horizontal" Margin="4">
 
-                    <GroupBox Header="{lang:Loc Test}" Style="{StaticResource RibbonGroupStyle}">
+                    <GroupBox Header="TOLTECH" Style="{StaticResource RibbonGroupStyle}">
                         <ui:Button Padding="5"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"
@@ -588,8 +599,66 @@
         </StackPanel>
 
         <!-- ======================= Contenu ======================= -->
-        <ContentControl Content="{Binding SelectedView}"
-                Grid.Row="3"/>
+        <!--<ContentControl Content="{Binding SelectedView}"
+                Grid.Row="3"/>-->
+
+        <Grid Grid.Row="3">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="TreeColumn" Width="0" MaxWidth="500" />
+                <ColumnDefinition x:Name="TreeSplitterColumn" Width="0"  />
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Arborescence -->
+            <Border x:Name="TreeBorder"
+                    Grid.Column="0">
+
+                <Grid>
+                    <controls:TreeViewAreaV3
+                            x:Name="TreeView"
+                            DataContext="{Binding TreeViewViewModel}"
+                            Visibility="{Binding DataContext.IsTreeViewVisible,
+                                RelativeSource={RelativeSource AncestorType={x:Type Window}},
+                                Converter={StaticResource BoolToVisibilityConverter}}"/>
+
+                    <!-- Bouton Pin à conserver selon ton organisation actuelle -->
+                    <ui:Button x:Name="PinTreeButton" 
+                               Margin="0 5 0 0 "
+                               Padding="5"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Top"
+                       Click="PinTreeButton_Click"/>
+
+                    <TextBlock x:Name="TreeHideText"
+                               Visibility="Collapsed"
+                               HorizontalAlignment="Center"
+                               VerticalAlignment="Center">
+                        <TextBlock.LayoutTransform>
+                            <RotateTransform Angle="-90"/>
+                        </TextBlock.LayoutTransform>
+                            <Run Text="{lang:Loc TreeOfModel}"/>
+                            <Run Text=" : "/>
+                            <Run Text="{Binding ModelName, Mode=OneWay}"/>
+
+                    </TextBlock>
+
+                </Grid>
+            </Border>
+
+            <!-- GridSplitter -->
+            <GridSplitter x:Name="TreeSplitter"
+                  Grid.Column="1"
+                  Width="5"
+                  HorizontalAlignment="Stretch"
+                  VerticalAlignment="Stretch"
+                  ResizeDirection="Columns"
+                  ResizeBehavior="PreviousAndNext"
+                  Style="{StaticResource TreeSplitterStyle}"/>
+
+            <!-- Contenu dynamique -->
+            <ContentControl Grid.Column="2"
+                    Content="{Binding SelectedView}"/>
+        </Grid>
 
         <!-- ======================= Logger ======================= -->
         <Grid x:Name="LoggerGrid" Grid.Row="3" Height="33" VerticalAlignment="Bottom">
@@ -612,8 +681,8 @@
             <!-- Zone de resize -->
             <Thumb Grid.Row="0"
                    Cursor="SizeNS"
-                   DragDelta="ResizeThumb_DragDelta"
                    Visibility="{Binding StatusBarVM.IsExpanded, Converter={StaticResource BoolToVisibilityConverter}}"/>
+            <!--DragDelta="ResizeThumb_DragDelta"-->
 
             <!-- Contenu logger -->
             <controls:LogViewerControl Grid.Row="1"

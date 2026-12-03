@@ -1,11 +1,5 @@
-﻿using System;
-using System.Globalization;
-using System.Linq;
-using System.Windows;
+﻿using System.Globalization;
 using System.Windows.Data;
-using Toltech.App.ViewModels;
-using Toltech.App.Models;
-using Toltech.App.Resources;
 
 namespace Toltech.App.Converters
 {

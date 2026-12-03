@@ -1,12 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Globalization;
-using System.Linq;
+﻿using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
-using Toltech.App.Models;
-using static Toltech.App.Models.ModelData;
 using Toltech.Solver.Contracts;
+using static Toltech.App.Models.ModelData;
 
 namespace Toltech.App.Converters
 {

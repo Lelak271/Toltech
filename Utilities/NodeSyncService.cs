@@ -1,4 +1,5 @@
-﻿using Toltech.App.Models;
+﻿using System.Diagnostics;
+using Toltech.App.Models;
 using Toltech.App.Services;
 using static Toltech.App.Models.NodesDefinition;
 
@@ -9,71 +10,166 @@ namespace Toltech.App.Utilities
         #region Test 
         // ── Mapper générique ─────────────────────────────────────────────
 
+        // Conserve la signature existante : un seul élément
         private async Task<NodesDefinition> MapToNodeAsync<T>(T entity)
         {
             var allNodes = await _databaseService.GetAllNodesAsync();
+            return await MapSingleAsync(entity!, allNodes);
+        }
 
-            return entity switch
+        // Nouveau : élément seul OU liste (List<Part>, IEnumerable<ModelData>, etc.)
+        private async Task<List<NodesDefinition>> MapToNodesAsync<T>(T entityOrList)
+        {
+            var allNodes = await _databaseService.GetAllNodesAsync();
+
+            IEnumerable<object> items = entityOrList switch
             {
-                Part part => new NodesDefinition
-                {
-                    NodeName = part.NamePart?.Trim(),
-                    Type = NodeType.PartNode,
-                    IsFolder = false,
-                    IsActive = part.IsActive,
-                    LinkedOriginalId = part.Id,
-                    ParentId = await GetDefaultFolderIdForPartAsync(allNodes)
-                },
-
-                ModelData data => new NodesDefinition
-                {
-                    NodeName = data.Model,
-                    Type = NodeType.DataNode,
-                    IsFolder = false,
-                    IsActive = data.Active,
-                    LinkedOriginalId = data.Id,
-                    ParentId = GetParentNodeIdForData(allNodes, data)
-                },
-
-                Requirements req => new NodesDefinition
-                {
-                    NodeName = req.NameReq?.Trim(),
-                    Type = NodeType.RequirementNode,
-                    IsFolder = false,
-                    IsActive = req.IsActive,
-                    LinkedOriginalId = req.Id_req,
-                    ParentId = await GetDefaultFolderIdForReqAsync(allNodes)
-                },
-
-                _ => throw new NotSupportedException($"Type {typeof(T).Name} non supporté")
+                null => Enumerable.Empty<object>(),
+                System.Collections.IEnumerable list and not string => list.Cast<object>(),
+                _ => new object[] { entityOrList }
             };
+
+            var result = new List<NodesDefinition>();
+
+            foreach (var item in items)
+                result.Add(await MapSingleAsync(item, allNodes));
+
+            return result;
+        }
+
+        // Mapping d'un seul élément
+        private async Task<NodesDefinition> MapSingleAsync(
+            object entity,
+            List<NodesDefinition> allNodes)
+        {
+            switch (entity)
+            {
+                case Part part:
+                    return new NodesDefinition
+                    {
+                        NodeName = part.NamePart?.Trim(),
+                        Type = NodeType.PartNode,
+                        IsFolder = false,
+                        IsActive = part.IsActive,
+                        LinkedOriginalId = part.Id,
+                        ParentId = await GetDefaultFolderIdForPartAsync(allNodes)
+                    };
+
+                case ModelData data:
+                    return new NodesDefinition
+                    {
+                        NodeName = data.Model,
+                        Type = NodeType.DataNode,
+                        IsFolder = false,
+                        IsActive = data.Active,
+                        LinkedOriginalId = data.Id,
+                        ParentId = GetParentNodeIdForData(allNodes, data)
+                    };
+
+                case Requirements req:
+                    return new NodesDefinition
+                    {
+                        NodeName = req.NameReq?.Trim(),
+                        Type = NodeType.RequirementNode,
+                        IsFolder = false,
+                        IsActive = req.IsActive,
+                        LinkedOriginalId = req.Id_req,
+                        ParentId = await GetDefaultFolderIdForReqAsync(allNodes)
+                    };
+
+                default:
+                    throw new NotSupportedException(
+                        $"Type {entity.GetType().Name} non supporté");
+            }
         }
 
         #region CRUD ciblé
+        private readonly SemaphoreSlim _syncLock = new(1, 1);
+        private const int MaxAttempts = 4;
+        private const int RetryDelayMs = 150;   // attentes : 150, 300, 450 ms
+
         public async Task SyncAddedAsync<T>(T entity = default, IEnumerable<T> entities = null)
         {
-            var list = entities?.ToList() ?? (entity != null ? new List<T> { entity } : new List<T>());
-            if (!list.Any()) return;
+            var remaining = entities?.ToList() ?? (entity != null ? new List<T> { entity } : new List<T>());
+            if (remaining.Count == 0) return;
 
-            var toInsert = new List<NodesDefinition>();
-
-            foreach (var item in list)
+            for (var attempt = 0; attempt < MaxAttempts && remaining.Count > 0; attempt++)
             {
-                var existing = await GetExistingNodeAsync(item);
-                if (existing != null) continue; // déjà présent — on skip, pas de stop
+                if (attempt > 0)
+                    await Task.Delay(RetryDelayMs * attempt);   // hors verrou : laisse la Part arriver en base
 
-                var node = await MapToNodeAsync(item);
-                if (node.ParentId == null)
-                {
-                    await SafeSyncAsync(); // fallback si structure manquante
-                    return;
-                }
-
-                toInsert.Add(node);
+                remaining = await TryInsertAsync(remaining);    // retourne les éléments sans parent
             }
 
-            if (toInsert.Any())
-                await _databaseService.InsertRangeAsync(toInsert);
+            if (remaining.Count > 0)
+            {
+                Debug.WriteLine($"[NodeSync] {remaining.Count} nœud(s) sans parent après {MaxAttempts} essais : synchro complète");
+                await SafeSyncAsync();                          // dernier recours : la base fait foi
+            }
+        }
+
+        private async Task<List<T>> TryInsertAsync<T>(List<T> items)
+        {
+            await _syncLock.WaitAsync();
+            try
+            {
+                var orphans = new List<T>();
+                var toInsert = new List<NodesDefinition>();
+
+                foreach (var item in items)
+                {
+                    if (await GetExistingNodeAsync(item) != null)
+                        continue;                                // déjà présent (ex. créé par l'autre message)
+
+                    var node = await MapToNodeAsync(item);
+
+                    if (node.ParentId == null)
+                    {
+                        // Parent absent : on tente de créer le nœud de la Part depuis la base
+                        if (await TryEnsureParentNodeAsync(item))
+                            node = await MapToNodeAsync(item);   // le parent existe maintenant
+
+                        if (node.ParentId == null)
+                        {
+                            orphans.Add(item);                   // Part pas encore en base : prochain essai
+                            continue;
+                        }
+                    }
+
+                    toInsert.Add(node);
+                }
+
+                if (toInsert.Count > 0)
+                    await _databaseService.InsertRangeAsync(toInsert);
+
+                return orphans;
+            }
+            finally
+            {
+                _syncLock.Release();
+            }
+        }
+
+        /// <summary>Pour une data : s'assure que le nœud de sa Part existe, en le créant depuis la base si besoin.</summary>
+        private async Task<bool> TryEnsureParentNodeAsync<T>(T item)
+        {
+            if (item is not ModelData data || data.ExtremitePartId is not int partId)
+                return false;                                    // seules les datas ont une Part comme parent
+
+            var partResult = await _databaseService.GetPartByIdAsync(partId);   // à adapter : doit lire la base
+            if (partResult is null)
+                return false;                                    // la Part n'est pas (encore) en base
+
+            var part = partResult;
+            if (await GetExistingNodeAsync(part) != null)
+                return true;
+
+            var partNode = await MapToNodeAsync(part);
+            if (partNode.ParentId == null)
+                return false;                                    // même la Part n'a pas son parent : structure manquante
+
+            await _databaseService.InsertRangeAsync(new[] { partNode });
+            return true;
         }
 
         private async Task SyncDeletedAsync<T>(int entityId = 0, IEnumerable<int> entityIds = null)

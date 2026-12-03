@@ -15,12 +15,13 @@ namespace Toltech.App.FrontEnd.Controls
     {
         protected TolerancesViewModel ViewModel { get; }
 
-        public TolerancePanelWindow(TolerancesViewModel viewModel)
+        public TolerancePanelWindow(TolerancesViewModel viewModel, bool isSelect=false)
         {
             DataContext = viewModel;
 
             InitializeComponent();
 
+            viewModel.IsSelectionMode = isSelect;
             ViewModel = viewModel;
         }
 

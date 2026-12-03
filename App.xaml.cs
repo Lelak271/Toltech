@@ -3,6 +3,7 @@ using System.Windows;
 using Microsoft.Win32;
 using Toltech.App.Properties;
 using Toltech.App.Resources;
+using Toltech.App.Resources.ColorTheme;
 using Toltech.App.Services.CAD;
 using Toltech.App.Services.Dialog;
 using Toltech.App.Services.Logging;
@@ -12,7 +13,7 @@ using Toltech.App.Views;
 using Toltech.Cad.Abstractions;
 using Toltech.FreeCAD;
 using Toltech.Solver.Contracts;
-using Toltech.App.Resources.ColorTheme;
+using CommunityToolkit.Mvvm.Messaging;
 
 namespace Toltech.App
 {
@@ -22,6 +23,9 @@ namespace Toltech.App
         public static ILoggerService Logger { get; set; }
         public static INotificationService NotificationService { get; set; }
         public static IDialogService DialogService { get; set; }
+
+        public static IMessenger Messenger { get; } = WeakReferenceMessenger.Default;
+
 
         public static UiSettingsService UiSettings { get; private set; }
         public static AppSettings Settings { get; private set; }
@@ -144,6 +148,7 @@ namespace Toltech.App
                 //{
                 //    MessageBox.Show("Exception non gérée : " + e.ExceptionObject.ToString());
                 //};
+
             }
             catch (Exception ex)
             {

@@ -1,127 +1,73 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using DocumentFormat.OpenXml.EMMA;
-using Toltech.App.Models;
-using static Toltech.App.Models.NodesDefinition;
-using static Toltech.App.Services.EventsManager;
+﻿using CommunityToolkit.Mvvm.Messaging;
 
 namespace Toltech.App.Services
 {
-    public class MetaModelSyncService
+    public class MetaModelSyncService : IDisposable
     {
         private readonly MetaModelDatabaseService _metaDb;
         private readonly DatabaseService _databaseService;
+        private readonly IMessenger _messenger;
 
-        public event Action<ModelMetaChangedEvent>? MetaChanged;
-
-        public MetaModelSyncService(MetaModelDatabaseService metaDb, DatabaseService databaseService)
+        public MetaModelSyncService(
+            MetaModelDatabaseService metaDb,
+            DatabaseService databaseService,
+            IMessenger messenger)
         {
             _metaDb = metaDb;
             _databaseService = databaseService;
-            EventsManager.PartCrud += OnPartCrudAsync;
-            EventsManager.RequirementCrud += OnRequirementCrudAsync;
+            _messenger = messenger;
+
+            // Enregistrement des messages.
+            _messenger.Register<MetaModelSyncService, PartChangedMessage>(
+                this,
+                static (r, m) => r.OnDataChangedAsync(m.Operation, isPart: true));
+
+            _messenger.Register<MetaModelSyncService, RequirementChangedMessage>(
+                this,
+                static (r, m) => r.OnDataChangedAsync(m.Operation, isPart: false));
         }
 
-        // ── Parts ────────────────────────────────────────────────────────
+        // ── Synchronisation des données ────────────────────────────────
 
-        private async Task OnPartCrudAsync(PartCrudEvent e)
+        private async Task OnDataChangedAsync(CrudOperation operation, bool isPart)
+        {
+            // Les modifications simples ne nécessitent pas de synchronisation
+            // des compteurs.
+            if (operation == CrudOperation.Updated)
+                return;
+
+            await RefreshCountsAsync(isPart);
+        }
+
+        private async Task RefreshCountsAsync(bool updatePartCount)
         {
             Guid idModel = await _databaseService.GetModelIdAsync();
-            int numberPart = await _databaseService.GetPartsCountAsync();
 
-            switch (e.Operation)
+            // Récupération des deux compteurs.
+            int partCount = await _databaseService.GetPartsCountAsync();
+            int requirementCount = await _databaseService.GetNumberReqAsync();
+
+            // Mise à jour du compteur concerné.
+            if (updatePartCount)
             {
-                case CrudOperation.Added:
-                case CrudOperation.Deleted:
-                    await _metaDb.UpdatePartCountAsync(idModel, numberPart);
-                    break;
-
-                case CrudOperation.Updated:
-                    break;
+                await _metaDb.UpdatePartCountAsync(idModel, partCount);
+            }
+            else
+            {
+                await _metaDb.UpdateRequirementCountAsync(idModel, requirementCount);
             }
 
-            MetaChanged?.Invoke(new ModelMetaChangedEvent
-            {
-                ModelId = idModel,
-                PartCount = numberPart,
-            });
+            // Notification des ViewModels concernés.
+            _messenger.Send(
+                new ModelCountsChangedMessage(
+                    idModel,
+                    partCount,
+                    requirementCount));
         }
-
-        // ── Requirements ─────────────────────────────────────────────────
-
-        private async Task OnRequirementCrudAsync(RequirementCrudEvent e)
-        {
-            Guid idModel = await _databaseService.GetModelIdAsync();
-            int numberReq = await _databaseService.GetNumberReqAsync();
-
-            switch (e.Operation)
-            {
-                case CrudOperation.Added:
-                case CrudOperation.Deleted:
-                    await _metaDb.UpdateRequirementCountAsync(idModel, numberReq);
-                    break;
-
-                case CrudOperation.Updated:
-                    break;  
-            }
-
-            MetaChanged?.Invoke(new ModelMetaChangedEvent
-            {
-                ModelId = idModel,
-                ReqCount = numberReq,
-            });
-        }
-
-        // ── ModelData ────────────────────────────────────────────────────
-
-        //private async Task OnModelDataCrudAsync(ModelDataCrudEvent e)
-        //{
-        //    switch (e.Operation)
-        //    {
-        //        case CrudOperation.Added:
-        //            var datas = e.Entities?.Any() == true
-        //                ? e.Entities : new List<ModelData> { e.Entity };
-        //            await _metaDb.InsertRangeAsync(datas);
-        //            break;
-        //        case CrudOperation.Deleted:
-        //            var ids = e.EntityIds?.Any() == true
-        //                ? e.EntityIds : new List<int> { e.EntityId };
-        //            await _metaDb.DeleteModelDataByIdsAsync(ids);
-        //            break;
-        //        case CrudOperation.Updated:
-        //            await _metaDb.UpdateAsync(e.Entity);
-        //            break;
-        //    }
-        //}
-
-        // ── Rename depuis le tree ────────────────────────────────────────
-
-        //private async Task OnNodeChangedAsync(NodeChangedEvent e)
-        //{
-        //    if (e.Operation != CrudOperation.Updated) return;
-
-        //    switch (e.Type)
-        //    {
-        //        case NodeType.PartNode:
-        //            await _metaDb.UpdatePartNameAsync(e.LinkedOriginalId, e.NewName);
-        //            break;
-        //        case NodeType.RequirementNode:
-        //            await _metaDb.UpdateRequirementNameAsync(
-        //                e.LinkedRequirementId ?? 0, e.NewName);
-        //            break;
-        //        case NodeType.DataNode:
-        //            await _metaDb.UpdateModelDataNameAsync(e.LinkedOriginalId, e.NewName);
-        //            break;
-        //    }
-        //}
 
         public void Dispose()
         {
-            EventsManager.PartCrud -= OnPartCrudAsync;
-            EventsManager.RequirementCrud -= OnRequirementCrudAsync;
+            _messenger.UnregisterAll(this);
         }
     }
 }

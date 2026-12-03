@@ -3,13 +3,14 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Toltech.App.Models;
 using Toltech.App.Services;
 using Toltech.App.Services.Dialog;
 using Toltech.App.Services.Notification;
 using Toltech.App.Utilities;
 using static Toltech.App.Models.NodesDefinition;
-using static Toltech.App.Services.EventsManager;
+
 
 namespace Toltech.App.ViewModels
 {
@@ -44,15 +45,17 @@ namespace Toltech.App.ViewModels
 
             #region Events
 
-            EventsManager.PartCrud += OnPartCrudAsync;
-            EventsManager.NodeChanged += OnNodeChangedAsync;
+            Messenger.Register<PartsViewModel, PartChangedMessage>(
+                 this, static (r, m) => r.OnPartChanged(m));
 
-            // Gestion centrale du Chargement des Parts du modèle actif
-            EventsManager.ModelOpened += OnOpenModel;
-            //EventsManager.PartAddedOrDelete += WrapperLoadAsync;
-            #endregion
+            Messenger.Register<PartsViewModel, NodeChangedMessage>(
+                 this, static (r, m) => r.OnNodeChanged(m));
 
-            //_ = LoadAsync();
+            Messenger.Register<PartsViewModel, ModelOpenedMessage>(
+                this, (r, m) => r.OnOpenModel(m));
+
+           #endregion
+
         }
 
         #region Collections
@@ -104,105 +107,73 @@ namespace Toltech.App.ViewModels
 
         #region Méthodes
 
-        private Task OnNodeChangedAsync(NodeChangedEvent e)
+        private void OnPartChanged(PartChangedMessage m)
+            => ApplyPartChange(m.Operation, m.PartIds, m.Entities);
+
+        private async void OnNodeChanged(NodeChangedMessage m)
         {
-            // Pas concerné si ce n'est pas un PartNode
-            if (e.Type != NodeType.PartNode) return Task.CompletedTask;
+            if (m.Type != NodeType.PartNode)
+                return;
 
-            // Convertit NodeChangedEvent en PartCrudEvent
-            var crudEvent = new PartCrudEvent
+            try
             {
-                Operation = e.Operation,
-                Source = EventSource.Tree,
-                EntityId = e.LinkedOriginalId,
-                Entity = e.Operation == CrudOperation.Updated
-                            ? new Part { Id = e.LinkedOriginalId, NamePart = e.NewName }
-                            : null,
-            };
+                if (m.Operation == CrudOperation.Deleted)
+                {
+                    ApplyPartChange(m.Operation, [m.LinkedOriginalId], null);
+                    return;
+                }
 
-            return OnPartCrudAsync(crudEvent);
-        }
+                // Added / Updated : le node ne porte que l'id, on recharge la part
+                var part = await _domainService.GetPartByIdAsync(m.LinkedOriginalId);
+                if (part == null)
+                    return;
 
-        private async Task OnPartCrudAsync(PartCrudEvent e)
-        {
-            // Modification provennant du treeview
-            if (e.Source != EventSource.Tree && e.Source != EventSource.Data) return;
-
-            switch (e.Operation)
+                ApplyPartChange(m.Operation, [m.LinkedOriginalId], [part.Value]);
+            }
+            catch (Exception ex)
             {
-                case CrudOperation.Added:
-                    if (e.Entity != null)
-                        AddOrUpdatePart(e.Entity);
-
-                    if (e.Entities?.Any() == true)
-                        foreach (var part in e.Entities)
-                            AddOrUpdatePart(part);
-                    break;
-
-                case CrudOperation.Deleted:
-                    if (e.EntityId > 0)
-                        RemovePart(e.EntityId);
-
-                    if (e.EntityIds?.Any() == true)
-                        foreach (var id in e.EntityIds)
-                            RemovePart(id);
-                    break;
-
-                case CrudOperation.Updated:
-                    var updatedParts = e.Entities?.Any() == true
-                        ? e.Entities
-                        : e.Entity != null
-                            ? new List<Part> { e.Entity }
-                            : null;
-
-                    if (updatedParts != null)
-                        foreach (var part in updatedParts)
-                            AddOrUpdatePart(part);
-                    break;
+                // log
             }
         }
 
-        #region Helpers chirurgicaux
+        /// <summary>Point d'entrée unique pour toute modification de Parts.</summary>
+        private void ApplyPartChange(
+            CrudOperation operation,
+            IReadOnlyList<int> ids,
+            IReadOnlyList<Part>? entities)
+            => Parts.ApplyChange(
+                operation, ids, entities,
+                getId: p => p.Id,
+                updateInPlace: (existing, incoming) => existing.UpdateFrom(incoming),
+                getInsertIndex: p => GetSortedIndex(p, ignore: null),
+                 afterUpdate: p => p.MarkAsClean(),
+                afterInsert: p => p.MarkAsClean());
 
-        private void AddOrUpdatePart(Part part)
+        #region Helpers
+
+        /// <summary>Index d'insertion pour garder la liste triée par nom.</summary>
+        private int GetSortedIndex(Part part, Part? ignore) =>
+            Parts.Count(p => !ReferenceEquals(p, ignore) &&
+                             StringComparer.CurrentCultureIgnoreCase.Compare(p.NamePart, part.NamePart) < 0);
+
+        /// <summary>Replace l'élément dans la liste triée après un renommage.</summary>
+        private void Reposition(Part part)
         {
-            var collection = _mainVM.Parts;
-            var existing = collection.FirstOrDefault(p => p.Id == part.Id);
+            int oldIndex = Parts.IndexOf(part);
+            int newIndex = GetSortedIndex(part, ignore: part);
 
-            if (existing != null)
-            {
-                // Mise à jour des propriétés en place — préserve la référence pour le ComboBox
-                existing.NamePart = part.NamePart;
-                existing.IsFixed = part.IsFixed;
-                existing.IsActive = part.IsActive;
-            }
-            else
-            {
-                // Insertion triée par nom
-                var insertAt = collection
-                    .TakeWhile(p => string.Compare(p.NamePart, part.NamePart) < 0)
-                    .Count();
-                collection.Insert(insertAt, part);
-            }
-        }
-
-        private void RemovePart(int partId)
-        {
-            var part = Parts.FirstOrDefault(p => p.Id == partId);
-            if (part != null)
-                Parts.Remove(part);
-        }
-
-        // ── Dispose ──────────────────────────────────────────────────────────
-
-        public void Dispose()
-        {
-            EventsManager.ModelOpened -= OnOpenModel;
-            EventsManager.PartCrud -= OnPartCrudAsync;
-            EventsManager.NodeChanged -= OnNodeChangedAsync;
+            if (oldIndex != newIndex)
+                Parts.Move(oldIndex, newIndex);
         }
 
         #endregion
+
+        #endregion
+
+        public void Dispose()
+        {
+            WeakReferenceMessenger.Default.UnregisterAll(this);
+        }
 
         private async Task LoadAsync()
         {
@@ -240,10 +211,9 @@ namespace Toltech.App.ViewModels
                 _mainVM.PartVM!.FixedPart = restoredPart;
             }
         }
-        #endregion
 
         // Wrapper void 
-        private async Task OnOpenModel(ModelOpenedEvent e)
+        private async Task OnOpenModel(ModelOpenedMessage e)
         {
             try
             {
@@ -269,13 +239,7 @@ namespace Toltech.App.ViewModels
 
             await _domainService.InsertPartAsync(newPart);
             _ = _notificationService.ShowNotifAsync($"Pièce ajoutée {namePart}.");
-            Parts.Add(newPart);
 
-            await EventsManager.RaisePartCrudAsync(new PartCrudEvent
-            {
-                Operation = CrudOperation.Added,
-                Entity = newPart
-            });
         }
 
         private async Task SaveAsync()
@@ -294,12 +258,6 @@ namespace Toltech.App.ViewModels
 
             _ = _notificationService.ShowNotifAsync("Données sauvegardées.");
 
-            await EventsManager.RaisePartCrudAsync(new PartCrudEvent
-            {
-                Operation = CrudOperation.Updated,
-                Entities = toSave
-            });
-
         }
 
         public async Task DeleteByIdAsync(int idPart)
@@ -316,12 +274,6 @@ namespace Toltech.App.ViewModels
             if (idPart == 0)
                 return;
             await _domainService.DeletePartWithDatasByIdAsync(idPart);
-
-            await EventsManager.RaisePartCrudAsync(new PartCrudEvent
-            {
-                Operation = CrudOperation.Deleted,
-                EntityId = idPart
-            });
         }
         private async Task DeleteAsync()
         {
@@ -361,20 +313,15 @@ namespace Toltech.App.ViewModels
 
             SelectedParts.Clear();
 
-            await EventsManager.RaisePartCrudAsync(new PartCrudEvent
-            {
-                Operation = CrudOperation.Deleted,
-                EntityIds = partsToDelete.Select(p => p.Id).ToList()
-            });
         }
         private async Task ReverseActivePartByIdAsync(Part part)
         {
-            await _domainService.SetActivePart_PartAsync(part);
+            await _domainService.SetActivePartAsync(part);
         }
         public async Task ReverseActivePartByIdAsync(int idPart)
         {
             var part = await _domainService.GetPartByIdAsync(idPart);
-            await _domainService.SetActivePart_PartAsync(part.Value);
+            await _domainService.SetActivePartAsync(part.Value);
         }
         private async Task InsertImageAsync()
         {
@@ -428,6 +375,31 @@ namespace Toltech.App.ViewModels
 
             // Notifier l'UI si nécessaire
             OnPropertyChanged(nameof(SelectedParts));
+        }
+
+        public async Task SetFixedPartAsync(Part? previous, Part value)
+        {
+            try
+            {
+                var result = await _domainService.UpdateFixedPartAsync(value);
+                if (result.IsFailure)
+                {
+                    RevertFixedPart(previous);
+                    HandleError(result);
+                }
+                // Succès : le service publie PartChangedMessage(Updated), PartVM applique les IsFixed
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[FixedPart] {ex}");
+                RevertFixedPart(previous);
+            }
+        }
+
+        private void RevertFixedPart(Part? previous)
+        {
+            _fixedPart = previous;
+            OnPropertyChanged(nameof(FixedPart));
         }
 
         #endregion

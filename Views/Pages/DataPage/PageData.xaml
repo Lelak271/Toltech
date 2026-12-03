@@ -9,31 +9,32 @@
              xmlns:localControls="clr-namespace:Toltech.App.FrontEnd.Controls"
              xmlns:conv="clr-namespace:Toltech.App.Converters"
              xmlns:lang="clr-namespace:Toltech.App.Resources.Lang"
+             xmlns:icons="clr-namespace:Toltech.App.Asset.Icons"
              Loaded="Page3Load"
              mc:Ignorable="d"
              d:DesignHeight="450" d:DesignWidth="800"
-             x:Name="PageDataName">
+             x:Name="PageDataName"
+             xmlns:vm="clr-namespace:Toltech.App.ViewModels"
+             d:DataContext="{d:DesignInstance vm:DatasViewModel,
+                                 IsDesignTimeCreatable=False}">
 
     <UserControl.Resources>
         <conv:ZeroToVisibilityConverter x:Key="ZeroToVisibilityConverter"/>
         <conv:IdToNameConverter x:Key="IdToNameConverter"/>
         <conv:BoolToDynamicResourceConverter x:Key="BoolToDynamicResourceConverter"/>
         <conv:ByteArrayToImageConverter x:Key="ByteArrayToImageConverter"/>
-
-
+        <conv:EqualsConverter  x:Key="EqualsConverter"/>
     </UserControl.Resources>
 
-    <DockPanel LastChildFill="True" Margin="0">
-
-        <!-- ======================= Arborescence (gauche, largeur fixe) ======================= -->
-        <Border DockPanel.Dock="Left" Style="{StaticResource PageCardStyle}">
-            <Grid x:Name="GridTreeView" Width="250">
-                <localControls:TreeViewAreaV3 x:Name="TreeView" DataContext="{Binding TreeVM}"/>
-            </Grid>
-        </Border>
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" MinWidth="0"/>
+        </Grid.ColumnDefinitions>
 
         <!-- ======================= Zone principale ======================= -->
-        <Border Style="{StaticResource PageCardStyle}" Margin="12,0,0,0">
+        <Border Grid.Column="2"
+                Style="{StaticResource PageCardStyle}"
+                >
             <Grid x:Name="MainGridData" ShowGridLines="False">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="70"/>
@@ -81,8 +82,7 @@
                                           ToolTip="Définition de la pièce fixe"
                                           ItemsSource="{Binding MainVM.Parts}"
                                           DisplayMemberPath="NamePart"
-                                          SelectedItem="{Binding FixedPart, Mode=TwoWay}"
-                                          SelectionChanged="FixedPartComboBox_SelectionChanged"/>
+                                          SelectedItem="{Binding FixedPart, Mode=TwoWay}" />
                                 <Image Source="/Asset/IsFixedPartImg.png" Stretch="Uniform" Width="20" Margin="8,0,0,0"/>
                             </StackPanel>
                         </StackPanel>
@@ -90,7 +90,7 @@
                         <!-- Nom de la pièce active + infobulle détaillée -->
                         <StackPanel Orientation="Horizontal" Grid.Column="2" VerticalAlignment="Center">
                             <TextBlock x:Name="TextBoxPartActif"
-                                       Text="{Binding SelectedPartName}"
+                                       Text="{Binding ActivePart.NamePart}"
                                        FontWeight="SemiBold"
                                        FontSize="20"
                                        TextWrapping="Wrap"
@@ -167,12 +167,71 @@
                                     HorizontalAlignment="Right"
                                     VerticalAlignment="Center">
 
-                            <ui:Button x:Name="BtnCreatePart"
-                                       Style="{StaticResource HeaderIconButtonStyle}"
-                                       Command="{Binding CreatePartCommand}"
-                                       ToolTip="Création d'une pièce">
-                                <Image Source="/Asset/add_part2.png" Stretch="Uniform"/>
-                            </ui:Button>
+                            <Grid>
+                                <ui:Button x:Name="BtnCreatePart"
+                                           Style="{StaticResource HeaderIconButtonStyle}"
+                                           Command="{Binding CreatePartCommand}"
+                                           ToolTip="{Binding SelectedTemplate.Label, StringFormat='Créer une pièce : {0}'}">
+                                    <Image Source="/Asset/add_part2.png" Stretch="Uniform"/>
+                                    <!--<ui:SymbolIcon Symbol="{Binding SelectedTemplate.Icon}" FontSize="20"/>-->
+                                </ui:Button>
+
+                                <!-- Chevron en bas à droite : choix du template actif -->
+                                <ui:Button x:Name="BtnTemplatePicker"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Bottom"
+                                           Width="14" Height="14" Padding="0"
+                                           Margin="0,0,1,1"
+                                           Appearance="Transparent"
+                                           ToolTip="Changer le template"
+                                           Click="BtnTemplatePicker_Click">
+                                    <ui:SymbolIcon Symbol="ChevronDown12" FontSize="8"/>
+                                    <ui:Button.ContextMenu>
+                                        <ContextMenu ItemsSource="{Binding TemplateOptions}" 
+                                                     DisplayMemberPath="Label">
+
+                                            <ContextMenu.ItemContainerStyle>
+                                                <Style TargetType="{x:Type MenuItem}"
+                                                       BasedOn="{StaticResource {x:Type MenuItem}}">
+
+                                                    <!-- Commande de sélection du template -->
+                                                    <Setter Property="Command"
+                                                            Value="{Binding PlacementTarget.DataContext.SelectTemplateCommand,
+                                                                RelativeSource={RelativeSource AncestorType={x:Type ContextMenu}}}"/>                                   
+
+                                                    <!-- Template transmis à la commande -->
+                                                    <Setter Property="CommandParameter"
+                                                            Value="{Binding}"/>
+
+                                                    <!-- Indique le template actuellement sélectionné -->
+                                                    <Setter Property="IsChecked">
+                                                        <Setter.Value>
+                                                            <MultiBinding Converter="{StaticResource EqualsConverter}"
+                                                                          Mode="OneWay">
+                                                                <Binding/>
+                                                                <Binding Path="PlacementTarget.DataContext.SelectedTemplate"
+                                                                         RelativeSource="{RelativeSource AncestorType={x:Type ContextMenu}}"/>
+                                                            </MultiBinding>
+                                                        </Setter.Value>
+                                                    </Setter>
+
+                                                    <!-- Mise en évidence du template sélectionné -->
+                                                    <Style.Triggers>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+
+                                                </Style>
+                                            </ContextMenu.ItemContainerStyle>
+
+                                        </ContextMenu>
+                                    </ui:Button.ContextMenu>
+                                </ui:Button>
+                            </Grid>
+                            
+
                             <ui:Button x:Name="BtnDeletePart"
                                        Style="{StaticResource HeaderIconButtonStyle}"
                                        Margin="8,0,0,0"
@@ -276,17 +335,77 @@
 
                         <!-- Bouton d'ajout + compteur -->
                         <StackPanel Grid.Column="0" Margin="20" Orientation="Vertical" HorizontalAlignment="Right">
-                            <ui:Button Width="50" Height="50" Padding="0"
-                                       HorizontalAlignment="Center"
-                                        Style="{StaticResource HeaderIconButtonStyle}"
-                                       Icon="{ui:SymbolIcon Add24}"
-                                       FontSize="22"
-                                       Command="{Binding CreateDataCommand}"
-                                       CommandParameter="{Binding SelectedPartId}"/>
+                         
+                            <Grid>
+                                <!-- Bouton principal : crée une data avec la liaison préférée -->
+                                <ui:Button x:Name="BtnCreateData"
+                                           Width="60" Height="60" Padding="6"
+                                           HorizontalContentAlignment="Center"
+                                           VerticalContentAlignment="Center"
+                                           Command="{Binding CreateDataCommand}">
+                                    <ui:Button.ToolTip>
+                                        <TextBlock>
+                                            <Run Text="{lang:Loc CreateLinkage}"/>
+                                            <Run Text="{Binding SelectedLinkage.Label, Mode=OneWay}"/>
+                                        </TextBlock>
+                                    </ui:Button.ToolTip>
+
+                                    <ui:Button.Style>
+                                        <Style TargetType="ui:Button" BasedOn="{StaticResource HeaderIconButtonStyle}">
+                                            <Style.Triggers>
+                                                <Trigger Property="IsEnabled" Value="False">
+                                                    <Setter Property="Cursor" Value="No"/>
+                                                    <Setter Property="Opacity" Value="0.4"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:Button.Style>
+                                    
+
+                                    <Image Source="{Binding SelectedLinkage.Icon}"
+                                           Stretch="Uniform"
+                                           StretchDirection="Both"
+                                           RenderOptions.BitmapScalingMode="HighQuality"
+                                           SnapsToDevicePixels="True"/>
+                                </ui:Button>
+
+                                <!-- Chevron en bas à droite : choix de la liaison préférée -->
+                                <ui:Button x:Name="BtnLinkagePicker"
+                                           HorizontalAlignment="Right"
+                                           VerticalAlignment="Bottom"
+                                           Width="14" Height="14" Padding="0"
+                                           Margin="0,0,1,1"
+                                           Appearance="Transparent"
+                                           ToolTip="Changer le type de liaison"
+                                           Click="BtnLinkagePicker_Click">
+                                    <ui:SymbolIcon Symbol="ChevronDown12" FontSize="8"/>
+                                    <ui:Button.ContextMenu>
+                                        <ContextMenu ItemsSource="{Binding LinkageOptions}">
+                                            <ContextMenu.ItemContainerStyle>
+                                                <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                                    <Setter Property="Header" Value="{Binding Label}"/>
+                                                    <Setter Property="Icon">
+                                                        <Setter.Value>
+                                                            <ui:SymbolIcon Symbol="{Binding Icon}"/>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                        <Setter Property="Command"
+                                                                Value="{Binding PlacementTarget.DataContext.SelectLinkageCommand,
+                                                                        RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                                                                <Setter Property="CommandParameter" Value="{Binding}"/> 
+                                                </Style>
+                                            </ContextMenu.ItemContainerStyle>
+                                        </ContextMenu>
+                                    </ui:Button.ContextMenu>
+                                </ui:Button>
+                            </Grid>
+
+                            
                             <TextBlock Text="{Binding Datas.Count}"
                                        HorizontalAlignment="Center"
                                        Margin="0,6,0,0"
                                        Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                            
                         </StackPanel>
                     </Grid>
 
@@ -455,5 +574,5 @@
             </Grid>
         </Border>
 
-    </DockPanel>
+    </Grid>
 </UserControl>

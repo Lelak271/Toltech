@@ -9,7 +9,10 @@
              xmlns:lang="clr-namespace:Toltech.App.Resources.Lang"
              mc:Ignorable="d"
              Unloaded="Page_UnLoaded"
-             d:DesignHeight="450" d:DesignWidth="800">
+             d:DesignHeight="450" d:DesignWidth="800"
+             xmlns:vm="clr-namespace:Toltech.App.ViewModels"
+             d:DataContext="{d:DesignInstance vm:ModelsViewModel,
+                                 IsDesignTimeCreatable=False}">
 
     <UserControl.Resources>
         <!-- Style des petits boutons d'action : icône + texte côte à côte -->

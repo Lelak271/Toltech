@@ -1,10 +1,11 @@
 ﻿using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Messaging;
 using Toltech.App.Models;
 using Toltech.App.Services;
 using Toltech.App.Services.Notification;
-using static Toltech.App.Services.EventsManager;
+
 namespace Toltech.App.ViewModels
 {
     public class TolerancesViewModel : BaseViewModel
@@ -45,7 +46,9 @@ namespace Toltech.App.ViewModels
             #region Events
 
             // Gestion centrale du Chargement des Parts du modèle actif
-            EventsManager.ModelOpened += OnOpenModel;
+            WeakReferenceMessenger.Default.Register<TolerancesViewModel, ModelOpenedMessage>(
+                      this, (r, m) => r.OnOpenModel(m));
+
             #endregion
         }
 
@@ -109,7 +112,7 @@ namespace Toltech.App.ViewModels
             });
         }
 
-        private async Task OnOpenModel(ModelOpenedEvent e)
+        private async Task OnOpenModel(ModelOpenedMessage e)
         {
             try
             {
@@ -236,7 +239,7 @@ namespace Toltech.App.ViewModels
         /// true : la fenêtre sert à choisir une seule tolérance (menu "Link DB").
         /// false : visualisation / édition (boutons CRUD).
         /// </summary>
-        public bool IsSelectionMode { get; init; }
+        public bool IsSelectionMode { get; set; }
 
         private Tolerance? _selectedTolerance;
         public Tolerance? SelectedTolerance

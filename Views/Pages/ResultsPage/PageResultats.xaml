@@ -10,12 +10,15 @@
       xmlns:controls="clr-namespace:Toltech.App.FrontEnd.Controls.Dashboard"
       xmlns:utilities="clr-namespace:Toltech.App.Utilities"
       xmlns:lang="clr-namespace:Toltech.App.Resources.Lang"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       xmlns:dragablz="clr-namespace:Dragablz;assembly=Dragablz"
       xmlns:dockablz="clr-namespace:Dragablz.Dockablz;assembly=Dragablz"
       xmlns:system="clr-namespace:System;assembly=mscorlib"
       mc:Ignorable="d"
       d:DesignHeight="700" d:DesignWidth="1300"
-       >
+      xmlns:vm="clr-namespace:Toltech.App.ViewModels"
+      d:DataContext="{d:DesignInstance vm:ResultsViewModel,
+                                 IsDesignTimeCreatable=False}">
 
 
     
@@ -38,47 +41,44 @@
 
             <dockablz:Layout Partition="{StaticResource Partition}" FloatingItemHeaderMemberPath="Header"
                      IsFloatDropZoneEnabled="True" 
-                     FloatingItemsContainerMargin="0 2 0 0">
+                     FloatingItemsContainerMargin="0 2 0 0" >
 
                 <dragablz:TabablzControl  Margin="0" 
                                           ConsolidateOrphanedItems="True"
                                           ItemContainerStyle="{DynamicResource CustomDragablzTabItemStyle}" 
-                                          >
+                                          Background="{DynamicResource ControlFillColorDefaultBrush}" >
                     <dragablz:TabablzControl.InterTabController>
                         <dragablz:InterTabController 
                                                 InterTabClient="{x:Static utilities:ToltechInterTabClient.Instance}"
                                                 Partition="{StaticResource Partition}"/>
                     </dragablz:TabablzControl.InterTabController>
 
-                 <!-- 1️⃣ Diagramme en barre -->
-                <TabItem Header="Diagramme en barres" TabIndex="0" >
+                    <TabItem Header="Chaîne de cotes" TabIndex="2" Background="Black" >
                         <Grid>
-                            <controls:BarChartControl x:Name="BarChartControl1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                            <controls:StackChainControl x:Name="StackChainControl1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Black" />
+                        </Grid>
+                    </TabItem>
+                    
+                <TabItem Header="Diagramme en barres" TabIndex="0"  >
+                        <Grid>
+                            <controls:BarChartControl x:Name="BarChartControl1"  
+                                                      HorizontalAlignment="Stretch" 
+                                                      VerticalAlignment="Stretch"/>
                     </Grid>
                 </TabItem>
 
-                <!-- 2️⃣ Tableau croisé (Reqs) -->
                 <TabItem Header="Tableau croisé Reqs" TabIndex="1">
                     <Grid>
                             <controls:BChartReqs x:Name="BchartReqsControl" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                     </Grid>
                 </TabItem>
 
-                <!-- 3️⃣ Stack Chain -->
-                <TabItem Header="Chaîne de cotes" TabIndex="2">
-                    <Grid>
-                            <controls:StackChainControl x:Name="StackChainControl1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-                    </Grid>
-                </TabItem>
-
-                <!-- 4️⃣ Tableau croisé -->
                 <TabItem Header="Tableau croisé" TabIndex="3">
                     <Grid>
                             <controls:CrossTableControl x:Name="CrossTableControl1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                     </Grid>
                 </TabItem>
 
-                <!-- 5️⃣ Pièces contributrices -->
                 <TabItem Header="Pièces contributrices" TabIndex="4">
                         <controls:PieChartControl x:Name="PieChartControl" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                 </TabItem>
@@ -86,144 +86,192 @@
             </dockablz:Layout>
         </Grid>
 
-        <GridSplitter Grid.Column="1" Width="1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"  Background="{DynamicResource PrimaryBorderBrush}"
-                  ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" />
+        <GridSplitter Grid.Column="1" 
+                      ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" 
+                       Style="{StaticResource TreeSplitterStyle}"/>
 
-        <Expander Grid.Column="2" 
-                  HorizontalAlignment="Stretch" 
-                  VerticalAlignment="Stretch" 
-                  ExpandDirection="Left" 
+
+        <Expander Grid.Column="2"
+                  HorizontalAlignment="Stretch"
+                  VerticalAlignment="Stretch"
+                  ExpandDirection="Left"
                   IsExpanded="True"
-                  Expanded="Expander_Expanded" 
-                  Collapsed="Expander_Collapsed" 
-                  Background="{DynamicResource SecondaryBackgroundBrush}"  >
-            <Grid ShowGridLines="False">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
+                  Expanded="Expander_Expanded"
+                  Collapsed="Expander_Collapsed"
+                  Background="Transparent">
 
-                <Grid Grid.Row="0">
+            <Border Width="Auto" VerticalAlignment="Stretch"
+            Margin="4"
+            Padding="16"
+            CornerRadius="10"
+            BorderThickness="1"
+            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+
+                <Grid>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,10,0,10">
-                        <TextBlock Text="{lang:Loc Sent_Select_the_requirements_to_be_calculated}" FontWeight="Bold" ToolTip="MultiSélection avec Shift ou Alt+Shift" VerticalAlignment="Center" HorizontalAlignment="Center" />
-                       
+                    <!-- ===== Liste des exigences ===== -->
+                    <Grid Grid.Row="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- En-tête : icône + titre + "tout sélectionner" -->
+                        <Grid Grid.Row="0" Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <ui:SymbolIcon Grid.Column="0" Symbol="Calculator24" FontSize="20"
+                                   Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+
+                            <ui:TextBlock Grid.Column="1"
+                                  Text="{lang:Loc Sent_Select_the_requirements_to_be_calculated}"
+                                  FontTypography="BodyStrong"
+                                  TextWrapping="Wrap"
+                                  VerticalAlignment="Center"
+                                  ToolTip="MultiSélection avec Shift ou Alt+Shift"/>
+
+                            <CheckBox x:Name="CbAllReqs" Grid.Column="2"
+                              MinWidth="0" Margin="8,0,0,0"
+                              IsChecked="False" IsThreeState="False"
+                              ToolTip="Tout sélectionner"
+                              VerticalAlignment="Center"
+                              Click="CbAllReqs_Click"/>
+                        </Grid>
+
+                        <Border Grid.Row="1"
+                        CornerRadius="8"
+                        BorderThickness="1"
+                        Padding="4"
+                        Background="{DynamicResource ControlFillColorDefaultBrush}"
+                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                            <ListBox x:Name="RequirementsList"
+                             DisplayMemberPath="NameReq"
+                             ItemsSource="{Binding Requirements}"
+                             SelectionMode="Extended"
+                             HorizontalContentAlignment="Stretch"
+                             VerticalAlignment="Stretch"
+                             MinHeight="120"
+                             MaxHeight="600"
+                             BorderThickness="0"
+                             Background="Transparent"
+                             SelectionChanged="RequirementsList_SelectionChanged">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                        <Setter Property="Margin" Value="0,1"/>
+                                        <Setter Property="Padding" Value="10,6"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsActive}" Value="False">
+                                                <Setter Property="IsEnabled" Value="False"/>
+                                                <Setter Property="Opacity" Value="0.4"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
+                            </ListBox>
+                        </Border>
+                    </Grid>
+
+                    <!-- ===== Actions ===== -->
+                    <StackPanel Grid.Row="1" Margin="0,16,0,0">
+
+                        <!-- Lancer + choix de version (changement dynamique du type de calcul via CS) -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <ui:Button x:Name="BtnCompute" Grid.Column="0"
+                               Appearance="Primary"
+                               Icon="{ui:SymbolIcon Play24}"
+                               Content="{lang:Loc LauchWord}"
+                               HorizontalAlignment="Stretch"
+                               Height="40"
+                               FontWeight="SemiBold"
+                               Cursor="Hand"
+                               Click="LauchComputeV2_Click"/>
+
+                            <ui:DropDownButton Grid.Column="1"
+                                       Height="40" Margin="4,0,0,0"
+                                       ToolTip="Choisir la version"
+                                       Icon="{ui:SymbolIcon ChevronDown24}">
+                                <ui:DropDownButton.Flyout>
+                                    <ContextMenu>
+                                        <MenuItem Header="Activer V1" Click="MenuActivateV1_Click"/>
+                                        <MenuItem Header="Activer V2" Click="MenuActivateV2_Click"/>
+                                    </ContextMenu>
+                                </ui:DropDownButton.Flyout>
+                            </ui:DropDownButton>
+                        </Grid>
+
+                        <Rectangle Height="1" Margin="0,16"
+                           Fill="{DynamicResource DividerStrokeColorDefaultBrush}"/>
+
+                        <!-- Import / Export -->
+                        <UniformGrid Columns="2">
+                            <ui:Button x:Name="ImportResx"
+                               Icon="{ui:SymbolIcon ArrowDownload24}"
+                               Content="{lang:Loc Import_Resx}"
+                               HorizontalAlignment="Stretch"
+                               Height="40" Margin="0,0,4,0"
+                               Cursor="Hand"
+                               ToolTip="Importer un fichier .resx existant"
+                               Click="ImportResx_Click"/>
+
+                            <!-- NB : clé de traduction identique à l'original ; prévoir une clé Export_Resx -->
+                            <ui:Button x:Name="ExportResx"
+                               Icon="{ui:SymbolIcon ArrowUpload24}"
+                               Content="{lang:Loc Import_Resx}"
+                               HorizontalAlignment="Stretch"
+                               Height="40" Margin="4,0,0,0"
+                               Cursor="Hand"
+                               ToolTip="Exporter les résultats actuels"
+                               Click="ExportResx_Click"/>
+                        </UniformGrid>
                     </StackPanel>
-                    <Border Grid.Row="1" BorderBrush="Black" BorderThickness="1" CornerRadius="2" Padding="4">
-                        <ListBox x:Name="RequirementsList" 
-                                 DisplayMemberPath="NameReq" 
-                                 ItemsSource="{Binding Requirements}"
-                                 SelectionMode="Extended"
-                                 HorizontalContentAlignment="Stretch" 
-                                 VerticalAlignment="Stretch" 
-                                 MinHeight="120" 
-                                 MaxHeight="600"                                 
-                                 SelectionChanged="RequirementsList_SelectionChanged"
-                                 Background="{DynamicResource SecondaryBackgroundBrush}" >
-                            <ListBox.ItemContainerStyle>
-                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsActive}" Value="False">
-                                            <Setter Property="IsEnabled" Value="False"/>
-                                            <Setter Property="Opacity"   Value="0.4"/>
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </ListBox.ItemContainerStyle>
-                        </ListBox>
-                    </Border>
-                </Grid>
 
-                <StackPanel Grid.Row="1" Orientation="Vertical" Margin="0,10,0,0">
+                    <!-- ===== Chemin du fichier .resx ===== -->
+                    <Border Grid.Row="2" Margin="0,12,0,0" Padding="10,6"
+                    CornerRadius="6"
+                    Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
 
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                                <!--Changement dynamique du type de calcul via CS-->
-                                <Button x:Name="BtnCompute" 
-                                        Content="{lang:Loc LauchWord}" 
-                                        Width="160" 
-                                        Height="40" 
-                                        FontWeight="Bold" 
-                                        Cursor="Hand" 
-                                        Click="LauchComputeV2_Click" 
-                                        Visibility="Visible"/>
-
-                            <ribbon:RibbonSplitButton Width="20" Height="40" Padding="0" ToolTip="Choisir la version" Background="Transparent">
-                                <ribbon:RibbonSplitButton.Items>
-                                    <ribbon:RibbonMenuItem Header="Activer V1" Click="MenuActivateV1_Click"/>
-                                    <ribbon:RibbonMenuItem Header="Activer V2" Click="MenuActivateV2_Click"/>
-                                </ribbon:RibbonSplitButton.Items>
-                            </ribbon:RibbonSplitButton>
-
-                        <CheckBox x:Name="CbAllReqs" Content="" Margin="10,0,0,0" Width="10" VerticalAlignment="Center" HorizontalAlignment="Center"
-                                 IsChecked="False" IsThreeState="False"  Height="20" Padding="2,0,0,0" HorizontalContentAlignment="Center"  
-                                  VerticalContentAlignment="Center"  FlowDirection="RightToLeft" Click="CbAllReqs_Click" />
-                        
-                    </StackPanel>
-
-                    <Separator Margin="0,20,0,20"/>
-
-                    <!-- Import / Export placés plus bas -->
-                    <WrapPanel Orientation="Horizontal" ItemHeight="auto" ItemWidth="auto" HorizontalAlignment="Left" VerticalAlignment="Center">
-                        <Button x:Name="ImportResx" 
-                                Content="{lang:Loc Import_Resx}"
-                                Width="160" 
-                                Height="40"
-                                FontWeight="Bold"
-                                Cursor="Hand"
-                                Click="ImportResx_Click" 
-                                ToolTip="Importer un fichier .resx existant" 
-                                Margin="0,0,8,8" />
-
-                        <Button x:Name="ExportResx" 
-                                Content="{lang:Loc Import_Resx}" 
-                                Width="160" Height="40"
-                                FontWeight="Bold"
-                                Cursor="Hand"
-                                Click="ExportResx_Click" ToolTip="Exporter les résultats actuels" Margin="0,0,8,8" />   
-                    </WrapPanel>
-                </StackPanel>
-
-
-                <Grid Grid.Row="2"
-                             Margin="0,8,0,0">
-
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock Grid.Column="0"
-                               x:Name="PathResuxText"
+                            <TextBlock x:Name="PathResuxText" Grid.Column="0"
                                Text="{Binding FilePathResx}"
                                ToolTip="{Binding FilePathResx}"
-                               HorizontalAlignment="Left"
                                FontSize="12"
                                TextWrapping="Wrap"
-                               MaxWidth="{Binding RelativeSource={RelativeSource AncestorType=Border}, Path=ActualWidth}" />
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
 
-                    <Button Grid.Column="1"
-                            Width="28"
-                            Height="28"
-                            Margin="8,0,0,0"
-                            Padding="4"
-                            ToolTip="Copier le chemin"
-                            Click="CopyPath_Click">
-
-                        <TextBlock Text="📋"
-                   FontSize="14"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Center" />
-
-                    </Button>
-
+                            <ui:Button Grid.Column="1"
+                               Appearance="Transparent"
+                               Icon="{ui:SymbolIcon Copy24}"
+                               Width="32" Height="32" Padding="0"
+                               Margin="8,0,0,0"
+                               VerticalAlignment="Center"
+                               ToolTip="Copier le chemin"
+                               Click="CopyPath_Click"/>
+                        </Grid>
+                    </Border>
                 </Grid>
-            </Grid>
-
+            </Border>
         </Expander>
+
     </Grid>
 </UserControl>

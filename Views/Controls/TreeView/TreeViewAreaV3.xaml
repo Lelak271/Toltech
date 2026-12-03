@@ -57,22 +57,24 @@
         </Style>
 
         <HierarchicalDataTemplate DataType="{x:Type vm:NodesDefinition}" ItemsSource="{Binding Children}">
-            <Grid Margin="0,2">
-                <Grid.ColumnDefinitions>
+            
+                <Grid Margin="0,2" ShowGridLines="False">
+                    <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="*"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
 
                 <!-- Icône du type de nœud (teintée par le thème) -->
-                <Border Grid.Column="0"
-                        Width="16" Height="16"
-                        VerticalAlignment="Center"
-                        BorderThickness="0"
-                        Background="{DynamicResource IconPrimaryBrush}">
+                    <Border x:Name="Icon"
+                            Grid.Column="0"  BorderBrush="Black"
+                            Width="16" Height ="16"
+                            VerticalAlignment="Center"
+                            BorderThickness="0" Padding="10"  
+                            Background="{DynamicResource TextFillColorPrimaryBrush}">
                     <Border.OpacityMask>
                         <ImageBrush ImageSource="{Binding Type, Converter={StaticResource NodeTypeToIconConverter}}"
-                                    Stretch="Uniform"/>
+                                    Stretch="Uniform"  />
                     </Border.OpacityMask>
                 </Border>
 
@@ -111,7 +113,9 @@
                     </Image.Source>
                 </Image>
             </Grid>
+            
         </HierarchicalDataTemplate>
+    
     </UserControl.Resources>
 
     <Grid>
@@ -173,6 +177,105 @@
                     <EventSetter Event="Expanded" Handler="TreeViewControlV3_Expanded"/>
                     <EventSetter Event="Collapsed" Handler="TreeViewControlV3_Collapsed"/>
                     <EventSetter Event="MouseDoubleClick" Handler="TreeViewItem_MouseDoubleClick"/>
+
+                    <!--<Setter Property="IsSelected"
+                  Value="{Binding IsSelected, Mode=TwoWay,
+                UpdateSourceTrigger=PropertyChanged}"/>-->
+                    
+                    <!-- Repris de DefaultTreeViewItemStyle (WPF-UI) -->
+                    <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource TreeViewItemForeground}"/>
+                    <Setter Property="Background" Value="{DynamicResource TreeViewItemBackground}"/>
+                    <Setter Property="Padding" Value="4"/>
+                    <Setter Property="FontSize" Value="{StaticResource TreeViewItemFontSize}"/>
+                    <Setter Property="Border.CornerRadius" Value="{DynamicResource ControlCornerRadius}"/>
+                    <Setter Property="IsTabStop" Value="True"/>
+                    <Setter Property="OverridesDefaultStyle" Value="True"/>
+                    <Setter Property="SnapsToDevicePixels" Value="True"/>
+
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="TreeViewItem">
+                                <Grid Background="{TemplateBinding Background}">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Border x:Name="Border" Grid.Row="0"
+                                CornerRadius="{TemplateBinding Border.CornerRadius}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" MinWidth="19"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <Rectangle x:Name="ActiveRectangle" Grid.Column="0"
+                                                       Width="3" Height="16"
+                                                       HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                       Fill="{DynamicResource TreeViewItemSelectionIndicatorForeground}"
+                                                       RadiusX="2" RadiusY="2"
+                                                       Visibility="Collapsed"/>
+
+                                            <ToggleButton x:Name="Expander" Grid.Column="0" Margin="8,0"
+                                                          ClickMode="Press"
+                                                          IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}}"
+                                                          Style="{StaticResource ExpandCollapseToggleButtonStyle}"/>
+
+                                            <ContentPresenter x:Name="PART_Header" Grid.Column="1"
+                                                              Margin="{TemplateBinding Padding}"
+                                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                              ContentSource="Header"
+                                                              TextElement.FontSize="{TemplateBinding FontSize}"/>
+                                        </Grid>
+                                    </Border>
+
+                                    <Grid Grid.Row="1">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" MinWidth="19"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <ItemsPresenter x:Name="ItemsHost" Grid.Column="1" Visibility="Collapsed"/>
+                                    </Grid>
+                                </Grid>
+
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="HasItems" Value="False">
+                                        <Setter TargetName="Expander" Property="Visibility" Value="Hidden"/>
+                                    </Trigger>
+                                    <Trigger Property="IsExpanded" Value="True">
+                                        <Setter TargetName="ItemsHost" Property="Visibility" Value="Visible"/>
+                                    </Trigger>
+
+                                    <!-- Survol : seulement quand la souris est sur l'en-tête de CE nœud -->
+                                    <Trigger SourceName="Border" Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Border" Property="Background"
+                                    Value="{DynamicResource TreeViewItemBackgroundPointerOver}"/>
+                                    </Trigger>
+
+                                    <!-- Sélection : pilotée par NodesDefinition.IsSelected (multiple) -->
+                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                        <Setter TargetName="Border"
+                                                Property="Background"
+                                                Value="{DynamicResource TreeViewItemBackgroundSelected}"/>
+                                        <Setter TargetName="ActiveRectangle" Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+
+                    <Style.Triggers>
+                        <Trigger Property="VirtualizingPanel.IsVirtualizing" Value="True">
+                            <Setter Property="ItemsPanel">
+                                <Setter.Value>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel/>
+                                    </ItemsPanelTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                    </Style.Triggers>
                 </Style>
             </TreeView.ItemContainerStyle>
 

@@ -219,6 +219,7 @@ namespace Toltech.App.Utilities
                         node.NodeName = newName;
                         break;
 
+                        //TODO mettre en pplace le chnagement de nom es dossier par defaut
                     default:
                         throw new NotSupportedException($"Type non supporté : {node.Type}");
                 }
@@ -242,7 +243,7 @@ namespace Toltech.App.Utilities
                 switch (node.Type)
                 {
                     case NodeType.PartNode:
-                        await _domainService.ToggleActivePartByIdAsync(node.LinkedOriginalId);
+                        await _domainService.SetActivePartByIdAsync(node.LinkedOriginalId);
                         break;
 
                     case NodeType.RequirementNode:
@@ -343,56 +344,77 @@ namespace Toltech.App.Utilities
 
         #region Helper
 
+        /// <summary>
+        /// Represents the requirements associated with a folder node.  
+        /// </summary>
+        /// <param name="FolderNode">The folder node definition.</param>
+        /// <param name="RequirementIds">The collection of associated requirement IDs.</param>
         public record FolderRequirementsResult(
                         NodesDefinition FolderNode,
                         IReadOnlyCollection<int> RequirementIds);
 
-        /// <summary>
-        /// Retourne les IDs des <see cref="NodeType.RequirementNode"/> enfants directs
-        /// de <paramref name="folderNode"/>.
-        /// Retourne null si <paramref name="folderNode"/> est null ou n'est pas un dossier.
-        /// </summary>
-        public async Task<FolderRequirementsResult?> GetRequirementsOfFolderAsync(NodesDefinition folderNode)
-        {
-            if (folderNode is null || !folderNode.IsFolder)
-                return null;
-
-            var children = await _databaseService.GetChildrenAsync(folderNode.Id);
-
-            var ids = children
-                .Where(n => n.Type == NodeType.RequirementNode)
-                .OrderByDescending(n => n.DisplayOrder)
-                .Select(n => n.LinkedOriginalId!)
-                .ToList();
-
-            return new FolderRequirementsResult(folderNode, ids);
-        }
 
         /// <summary>
-        /// Retourne les IDs des <see cref="NodeType.RequirementNode"/> enfants directs
-        /// du dossier parent de <paramref name="node"/>, ainsi que le nom du dossier parent.
-        /// Retourne null si <paramref name="node"/> est null ou sans dossier parent.
+        /// Récupère les IDs des exigences appartenant au même dossier que le nœud fourni.
+        /// Si le nœud est lui-même un dossier, ses propres enfants sont récupérés.
         /// </summary>
-        public async Task<FolderRequirementsResult?> GetFolderRequirementsAsync(NodesDefinition node)
+        public async Task<FolderRequirementsResult?> GetFolderRequirementsAsync(int nodeId)
         {
-            if (node is null)
+            // Récupération du nœud depuis la base de données.
+            var node = await _databaseService.GetNodeByIdAsync(nodeId);
+
+            if (node == null)
                 return null;
 
-            var parentFolder = await FindParentFolderFromDbAsync(node);
-            if (parentFolder is null)
+            // Si le nœud est déjà un dossier, on le conserve.
+            // Sinon, on recherche son premier dossier parent.
+            var parentFolder = node.Type switch
+            {
+                NodeType.ExigencesFolder => node,
+                NodeType.Folder => node,
+                _ => await FindParentFolderFromDbAsync(nodeId)
+            };
+
+            if (parentFolder == null)
                 return null;
 
+            // Récupération des exigences contenues dans le dossier.
             var children = await _databaseService.GetChildrenAsync(parentFolder.Id);
 
-            var ids = children
+            var requirementIds = children
                 .Where(n => n.Type == NodeType.RequirementNode)
                 .OrderByDescending(n => n.DisplayOrder)
                 .Select(n => n.LinkedOriginalId)
                 .ToList();
 
-            return new FolderRequirementsResult(parentFolder, ids);
+            return new FolderRequirementsResult(parentFolder, requirementIds);
         }
 
+        /// <summary>
+        /// Recherche le premier dossier parent d'un nœud à partir de son ID.
+        /// </summary>
+        public async Task<NodesDefinition?> FindParentFolderFromDbAsync(int nodeId)
+        {
+            var current = await _databaseService.GetNodeByIdAsync(nodeId);
+
+            if (current == null)
+                return null;
+
+            while (current.ParentId.HasValue)
+            {
+                var parent = await _databaseService.GetNodeByIdAsync(current.ParentId.Value);
+
+                if (parent == null)
+                    break;
+
+                if (parent.IsFolder)
+                    return parent;
+
+                current = parent;
+            }
+
+            return null;
+        }
         private async Task<bool> CanMoveNode(NodesDefinition node, NodesDefinition dropTarget)
         {
             if (node == null || dropTarget == null)

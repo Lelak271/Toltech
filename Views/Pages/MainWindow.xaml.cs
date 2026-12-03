@@ -1,6 +1,8 @@
-﻿using System.Diagnostics;
+﻿using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
-using System.Windows.Controls.Primitives;
+using System.Windows.Controls;
+using System.Windows.Media.Animation;
 using Toltech.App.FrontEnd.Controls;
 using Toltech.App.FrontEnd.GraphePage.Controls;
 using Toltech.App.ToltechCalculation.Helpers;
@@ -26,9 +28,19 @@ namespace Toltech.App.Views
 
             _computeValidationService = _mainVM.ComputeValidationService;
 
-
             RestoreWindowPosition();
-            //ThemeToggle.IsChecked = App.Settings.Theme == AppTheme.Dark;
+
+            _mainVM.PropertyChanged -= MainViewModel_PropertyChanged;
+            _mainVM.PropertyChanged += MainViewModel_PropertyChanged;
+
+        }
+
+        private void MainViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(MainViewModel.IsTreeViewVisible))
+            {
+                UpdateTreeLayout();
+            }
         }
 
         #endregion
@@ -173,45 +185,170 @@ namespace Toltech.App.Views
 
         #endregion
 
-        private const double ResizeThreshold = 2.0; // seuil en pixels
-        private void ResizeThumb_DragDelta(object sender, DragDeltaEventArgs e)
+
+        #region Pin Tree
+
+        private bool _isTreePinned = true;
+
+        private double _treeWidth = 250;
+
+        private const double TreeCollapsedWidth = 25;
+
+        private void UpdateTreeLayout(bool animate = true)
         {
-            // Ignore les petits mouvements
-            if (Math.Abs(e.VerticalChange) < ResizeThreshold)
+            bool isVisible = DataContext is MainViewModel vm && vm.IsTreeViewVisible;
+
+            if (!isVisible)
+            {
+                if (_isTreePinned && TreeColumn.ActualWidth > TreeCollapsedWidth)
+                    _treeWidth = TreeColumn.ActualWidth;
+
+                // Changement d'onglet : masquage immédiat, sans animation
+                TreeColumn.BeginAnimation(ColumnDefinition.WidthProperty, null);
+                TreeColumn.Width = new GridLength(0);
+                TreeSplitterColumn.Width = new GridLength(0);
                 return;
-
-            // Calcule la nouvelle hauteur
-            double newHeight = LoggerGrid.ActualHeight - (e.VerticalChange * 0.95);
-
-            // Hauteur minimale
-            if (newHeight < 40)
-                newHeight = 40;
-
-            // Limite max = 60% de la fenêtre
-            var window = Window.GetWindow(this);
-            if (window != null)
-            {
-                double maxHeight = window.ActualHeight * 0.6;
-                if (newHeight > maxHeight)
-                    newHeight = maxHeight;
             }
 
-            // **Met à jour la propriété PanelHeight dans la VM**
-            if (DataContext is LogViewerViewModel vm)
+            TreeSplitterColumn.Width = new GridLength(5);
+
+            if (_isTreePinned)
             {
-                _mainVM.StatusBarVM.PanelHeight = newHeight;            // applique la nouvelle hauteur
-                _mainVM.StatusBarVM._panelHeightExpanded = newHeight;  // mémorise comme hauteur "expanded"
+                // DÉPLOIEMENT : on affiche le contenu d'abord, puis la colonne s'agrandit
+                TreeBorder.Width = double.NaN;
+                TreeSplitter.IsEnabled = true;
+
+                TreeView.Visibility = Visibility.Visible;
+                TreeHideText.Visibility = Visibility.Collapsed;
+                PinTreeButton.HorizontalAlignment = HorizontalAlignment.Right;
+
+                AnimateColumnWidth(TreeColumn, _treeWidth, animate);
+            }
+            else
+            {
+                // RÉDUCTION : la colonne rétrécit, puis on bascule l'affichage à la fin
+                if (TreeColumn.ActualWidth > TreeCollapsedWidth)
+                    _treeWidth = TreeColumn.ActualWidth;
+
+                TreeSplitter.IsEnabled = false;
+
+                AnimateColumnWidth(TreeColumn, TreeCollapsedWidth, animate, () =>
+                {
+                    TreeBorder.Width = TreeCollapsedWidth;
+                    TreeView.Visibility = Visibility.Collapsed;
+                    TreeHideText.Visibility = Visibility.Visible;
+                    PinTreeButton.HorizontalAlignment = HorizontalAlignment.Center;
+                });
             }
 
-            // Appliquer au Grid pour le rendu immédiat
-            LoggerGrid.Height = newHeight;
+            PinTreeButton.Icon = new Wpf.Ui.Controls.SymbolIcon(
+                _isTreePinned
+                    ? Wpf.Ui.Controls.SymbolRegular.Pin24
+                    : Wpf.Ui.Controls.SymbolRegular.PinOff24);
+
+            PinTreeButton.ToolTip = _isTreePinned
+                ? "Désépingler l'arborescence"
+                : "Épingler l'arborescence";
         }
 
-        public void ReduceLoggerGrid()
+        #region Animation Tree Border
+     
+        private const int TreeAnimationMs = 220;
+
+        private void AnimateColumnWidth(ColumnDefinition column, double to, bool animate, Action? completed = null)
         {
-            LoggerGrid.Height = 40;
+            double from = column.ActualWidth;
+
+            // Pas d'animation (premier affichage) ou rien à animer
+            if (!animate || Math.Abs(from - to) < 0.5)
+            {
+                column.BeginAnimation(ColumnDefinition.WidthProperty, null);
+                column.Width = new GridLength(to);
+                completed?.Invoke();
+                return;
+            }
+
+            var animation = new GridLengthAnimation
+            {
+                From = new GridLength(from),
+                To = new GridLength(to),
+                Duration = TimeSpan.FromMilliseconds(TreeAnimationMs),
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut },
+                FillBehavior = FillBehavior.Stop   // important : libère la propriété à la fin
+            };
+
+            animation.Completed += (_, _) => completed?.Invoke();
+
+            // Valeur finale locale : c'est elle qui reste une fois l'animation terminée
+            // (et qui permet au GridSplitter de refonctionner ensuite).
+            column.Width = new GridLength(to);
+            column.BeginAnimation(ColumnDefinition.WidthProperty, animation);
         }
 
+        public class GridLengthAnimation : AnimationTimeline
+        {
+            public static readonly DependencyProperty FromProperty =
+                DependencyProperty.Register(nameof(From), typeof(GridLength), typeof(GridLengthAnimation));
+
+            public static readonly DependencyProperty ToProperty =
+                DependencyProperty.Register(nameof(To), typeof(GridLength), typeof(GridLengthAnimation));
+
+            public static readonly DependencyProperty EasingFunctionProperty =
+                DependencyProperty.Register(nameof(EasingFunction), typeof(IEasingFunction), typeof(GridLengthAnimation));
+
+            public GridLength From
+            {
+                get => (GridLength)GetValue(FromProperty);
+                set => SetValue(FromProperty, value);
+            }
+
+            public GridLength To
+            {
+                get => (GridLength)GetValue(ToProperty);
+                set => SetValue(ToProperty, value);
+            }
+
+            public IEasingFunction? EasingFunction
+            {
+                get => (IEasingFunction?)GetValue(EasingFunctionProperty);
+                set => SetValue(EasingFunctionProperty, value);
+            }
+
+            public override Type TargetPropertyType => typeof(GridLength);
+
+            protected override Freezable CreateInstanceCore() => new GridLengthAnimation();
+
+            public override object GetCurrentValue(object defaultOriginValue,
+                                                   object defaultDestinationValue,
+                                                   AnimationClock animationClock)
+            {
+                double from = From.Value;
+                double to = To.Value;
+                double progress = animationClock.CurrentProgress ?? 0;
+
+                if (EasingFunction != null)
+                    progress = EasingFunction.Ease(progress);
+
+                return new GridLength(from + (to - from) * progress, GridUnitType.Pixel);
+            }
+        }
+
+        #endregion
+        private void PinTreeButton_Click(object sender, RoutedEventArgs e)
+        {
+            _isTreePinned = !_isTreePinned;
+
+            // Mémorise la largeur avant de réduire l'arborescence.
+            if (!_isTreePinned && TreeColumn.ActualWidth > TreeCollapsedWidth)
+            {
+                _treeWidth = TreeColumn.ActualWidth;
+            }
+
+            // Applique la nouvelle disposition.
+            UpdateTreeLayout();
+        }
+
+        #endregion
     }
 
 }

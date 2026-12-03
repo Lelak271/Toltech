@@ -1,5 +1,6 @@
 ﻿using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.ComponentModel;
 using SQLite;
 using Toltech.App.ViewModels;
 
@@ -40,8 +41,13 @@ namespace Toltech.App.Models
         private bool _checkBox1;
         private bool _checkBox2;
 
-        #endregion
+        [ObservableProperty]
+        private double _targetWC;
 
+        [ObservableProperty]
+        private double _targetStat;
+
+        #endregion
 
         #region Propriétés éditables (dirty-aware)
         [PrimaryKey, AutoIncrement]
@@ -350,40 +356,65 @@ namespace Toltech.App.Models
 
             Id_req = db.Id_req;
 
-            IsActive = db.IsActive;
-
-            PartReq1Id = db.PartReq1Id;
-            PartReq2Id = db.PartReq2Id;
-
-            CoordX = db.CoordX;
-            CoordY = db.CoordY;
-            CoordZ = db.CoordZ;
-
-            NameReq = db.NameReq;
-
-            NameTolOri = db.NameTolOri;
-            NameTolExtre = db.NameTolExtre;
-
-            Description1 = db.Description1;
-            Description2 = db.Description2;
-
-            Commentaire = db.Commentaire;
-
-            tol1 = db.tol1;
-            tol2 = db.tol2;
-            Id_tol1 = db.Id_tol1;
-            Id_tol2 = db.Id_tol2;
-
-            CoordU = db.CoordU;
-            CoordV = db.CoordV;
-            CoordW = db.CoordW;
-
-            CheckBox1 = db.CheckBox1;
-            CheckBox2 = db.CheckBox2;
+            ApplyValues(db);
 
             EndLoad();
         }
 
+        /// <summary>
+        /// Actualise les propriétés de l'instance courante depuis une autre instance.
+        /// Les notifications PropertyChanged sont conservées pour actualiser les bindings.
+        /// </summary>
+        public void UpdateFrom(Requirements source)
+        {
+            if (source == null)
+                return;
+
+            BeginLoad();
+
+            ApplyValues(source);
+
+            EndLoad();
+        }
+
+        /// <summary>
+        /// Applique les propriétés communes depuis une autre instance Requirements.
+        /// Ne modifie pas l'identifiant de l'entité.
+        /// </summary>
+        private void ApplyValues(Requirements source)
+        {
+            IsActive = source.IsActive;
+
+            PartReq1Id = source.PartReq1Id;
+            PartReq2Id = source.PartReq2Id;
+
+            CoordX = source.CoordX;
+            CoordY = source.CoordY;
+            CoordZ = source.CoordZ;
+
+            NameReq = source.NameReq;
+
+            NameTolOri = source.NameTolOri;
+            NameTolExtre = source.NameTolExtre;
+
+            Description1 = source.Description1;
+            Description2 = source.Description2;
+
+            Commentaire = source.Commentaire;
+
+            tol1 = source.tol1;
+            tol2 = source.tol2;
+
+            Id_tol1 = source.Id_tol1;
+            Id_tol2 = source.Id_tol2;
+
+            CoordU = source.CoordU;
+            CoordV = source.CoordV;
+            CoordW = source.CoordW;
+
+            CheckBox1 = source.CheckBox1;
+            CheckBox2 = source.CheckBox2;
+        }
         private void BeginLoad()
         {
             _isLoading = true;
@@ -444,6 +475,6 @@ namespace Toltech.App.Models
 
         }
             #endregion
-        }
-
+       
     }
+}

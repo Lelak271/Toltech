@@ -9,6 +9,8 @@ using LiveChartsCore.SkiaSharpView;
 using LiveChartsCore.SkiaSharpView.Painting;
 using SkiaSharp;
 using Toltech.App.Services;
+using Toltech.App.ToltechCalculation.Resux.Models;
+using Toltech.App.ToltechCalculation.Resux.Services;
 using Toltech.App.ToltechCalculation.Resux;
 
 namespace Toltech.App.FrontEnd.Controls.Dashboard
@@ -112,7 +114,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
             var slices = await Task.Run(() =>
             {
                 var results = _resuxSerializer.LoadInfluencedWCFromFile(idReq, filePath);
-                IEnumerable<ResuxSerializer.ResultEachData> data = results.Linkages;
+                IEnumerable<ResultLinkage> data = results.Linkages;
 
                 var list = data.ToList();
 
