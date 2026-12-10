@@ -85,84 +85,8 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
-
-        <Border Grid.Row="0" Margin="0,0,0,12" Padding="16,12" CornerRadius="8"
-                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-
-                <DockPanel Grid.Row="0" LastChildFill="True">
-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <ui:Button Content="Tout réinitialiser" Appearance="Secondary"
-                                   Icon="ArrowCounterclockwise24" Margin="0,0,8,0"
-                                   Command="{Binding ResetAllCommand}"/>
-                        <ui:Button Content="Recharger" Appearance="Primary"
-                                   Icon="ArrowSync24" Command="{Binding ReloadCommand}"/>
-                    </StackPanel>
-
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="TableSimple24" FontSize="20"
-                                       Margin="0,0,10,0" VerticalAlignment="Center"/>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Chaînes de cotes" FontSize="16" FontWeight="SemiBold"/>
-                            <TextBlock Text="Gestion des tolérances et contributions"
-                                       FontSize="12" Opacity="0.65"/>
-                        </StackPanel>
-                    </StackPanel>
-                </DockPanel>
-
-                <!-- Paramètres intégrés à la vue : aucune fenêtre flottante. -->
-                <Expander Grid.Row="1" Margin="0,12,0,0"
-                          Header="Paramètres d'affichage" IsExpanded="False">
-                    <Border Margin="0,8,0,0" Padding="12" CornerRadius="6"
-                            Background="{DynamicResource ControlFillColorDefaultBrush}"
-                            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
-                        <WrapPanel VerticalAlignment="Center">
-                            <StackPanel Margin="0,0,24,8">
-                                <TextBlock Text="Mode de visualisation" FontWeight="SemiBold" Margin="0,0,0,5"/>
-                                <ComboBox Width="230" SelectedValuePath="Tag"
-                                          SelectedValue="{Binding ViewMode, Mode=TwoWay}">
-                                    <ComboBoxItem Content="Par liaison"
-                                                  Tag="{x:Static dashboard:StackChainViewMode.ByLinkage}"/>
-                                    <ComboBoxItem Content="Toutes les tolérances"
-                                                  Tag="{x:Static dashboard:StackChainViewMode.AllTolerances}"/>
-                                    <ComboBoxItem Content="Par tolérance identique"
-                                                  Tag="{x:Static dashboard:StackChainViewMode.ByTolerance}"/>
-                                </ComboBox>
-                            </StackPanel>
-
-                            <StackPanel Margin="0,0,24,8" VerticalAlignment="Center">
-                                <TextBlock Text="Filtres" FontWeight="SemiBold" Margin="0,0,0,5"/>
-                                <CheckBox Content="Activer les filtres"
-                                          IsChecked="{Binding EnableFilters, Mode=TwoWay}"/>
-                            </StackPanel>
-
-                            <StackPanel Margin="0,0,18,8">
-                                <TextBlock Text="Contribution minimale" Margin="0,0,0,5"/>
-                                <TextBox Width="125" IsEnabled="{Binding EnableFilters}"
-                                         Text="{Binding MinContribution, Mode=TwoWay,
-                                                        UpdateSourceTrigger=LostFocus,
-                                                        ValidatesOnExceptions=True}"/>
-                            </StackPanel>
-
-                            <StackPanel Margin="0,0,18,8">
-                                <TextBlock Text="Influence minimale (valeur absolue)" Margin="0,0,0,5"/>
-                                <TextBox Width="125" IsEnabled="{Binding EnableFilters}"
-                                         Text="{Binding MinInfluence, Mode=TwoWay,
-                                                        UpdateSourceTrigger=LostFocus,
-                                                        ValidatesOnExceptions=True}"/>
-                            </StackPanel>
-                        </WrapPanel>
-                    </Border>
-                </Expander>
-            </Grid>
-        </Border>
-
-        <Border Grid.Row="1" Padding="6" CornerRadius="8"
+        
+        <Border Grid.Row="1" Padding="0" CornerRadius="8"
                 Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                 BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
             <DataGrid x:Name="ResultsGrid" 
@@ -215,6 +139,87 @@
                                                                     <TextBlock Text="{Binding RequirementDirection}"
                                                                                FontSize="11" Opacity="0.8"/>
                                                                 </Border>
+                                                                <StackPanel Orientation="Horizontal"
+                                                                            VerticalAlignment="Center"
+                                                                            Margin="14,0,0,0">
+
+                                                                    <!-- Worst Case -->
+                                                                    <Border Padding="9,5"
+                                                                            CornerRadius="4"
+                                                                            Margin="0,0,8,0">
+                                                                        <Border.Style>
+                                                                            <Style TargetType="{x:Type Border}">
+                                                                                <Setter Property="Background"
+                                                                                        Value="{DynamicResource ControlFillColorSecondaryBrush}"/>
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding WcStatus}" Value="Ok">
+                                                                                        <Setter Property="Background" Value="#3327C46B"/>
+                                                                                    </DataTrigger>
+                                                                                    <DataTrigger Binding="{Binding WcStatus}" Value="Exceeded">
+                                                                                        <Setter Property="Background" Value="#33E5484D"/>
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Border.Style>
+                                                                        <StackPanel Orientation="Horizontal">
+                                                                            <TextBlock Text="WC"
+                                                                                       FontSize="11"
+                                                                                       FontWeight="SemiBold"
+                                                                                       Opacity="0.7"
+                                                                                       VerticalAlignment="Center"/>
+
+                                                                            <TextBlock Text="±"
+                                                                                       Margin="8,0,3,0"
+                                                                                       FontSize="12"
+                                                                                       VerticalAlignment="Center"
+                                                                                       Opacity="0.7"/>
+
+                                                                            <TextBlock Text="{Binding TargetWC, StringFormat='{}{0:G5}'}"
+                                                                                       FontSize="12"
+                                                                                       FontWeight="SemiBold"
+                                                                                       VerticalAlignment="Center"/>
+                                                                        </StackPanel>
+                                                                    </Border>
+
+                                                                    <!-- Statistical -->
+                                                                    <Border Padding="9,5"
+                                                                            CornerRadius="4"
+                                                                            >
+                                                                        <Border.Style>
+                                                                            <Style TargetType="{x:Type Border}">
+                                                                                <Setter Property="Background"
+                                                                                        Value="{DynamicResource ControlFillColorSecondaryBrush}"/>
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding StatStatus}" Value="Ok">
+                                                                                        <Setter Property="Background" Value="#3327C46B"/>
+                                                                                    </DataTrigger>
+                                                                                    <DataTrigger Binding="{Binding StatStatus}" Value="Exceeded">
+                                                                                        <Setter Property="Background" Value="#33E5484D"/>
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </Border.Style>
+                                                                        <StackPanel Orientation="Horizontal">
+                                                                            <TextBlock Text="Stat"
+                                                                                       FontSize="11"
+                                                                                       FontWeight="SemiBold"
+                                                                                       Opacity="0.7"
+                                                                                       VerticalAlignment="Center"/>
+
+                                                                            <TextBlock Text="±"
+                                                                                       Margin="8,0,3,0"
+                                                                                       FontSize="12"
+                                                                                       VerticalAlignment="Center"
+                                                                                       Opacity="0.7"/>
+
+                                                                            <TextBlock Text="{Binding TargetStat, StringFormat='{}{0:G5}'}"
+                                                                                       FontSize="12"
+                                                                                       FontWeight="SemiBold"
+                                                                                       VerticalAlignment="Center"/>
+                                                                        </StackPanel>
+                                                                    </Border>
+
+                                                                </StackPanel>
                                                             </StackPanel>
                                                         </DockPanel>
                                                     </Border>
@@ -407,6 +412,32 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
+                    <DataGridTemplateColumn Header="%" Width="180" MinWidth="140" IsReadOnly="True">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Grid Margin="4,3"
+                  ToolTip="{Binding ContributionPercent, StringFormat={}{0:F1} % de la somme des tolérances}">
+                                    <ProgressBar Minimum="0" Maximum="100"
+                             Value="{Binding ContributionPercent, Mode=OneWay}"
+                             Height="22"
+                             BorderThickness="0"
+                             Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                             Foreground="{DynamicResource AccentFillColorDefaultBrush}"/>
+
+                                    <TextBlock Style="{StaticResource CenteredTextBlock}"
+                           FontSize="12">
+                                        <TextBlock.Text>
+                                            <MultiBinding StringFormat="± {0:F4}   ({1:F1} %)">
+                                                <Binding Path="Contribution"/>
+                                                <Binding Path="ContributionPercent"/>
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                </Grid>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
                     <DataGridTemplateColumn Width="42" IsReadOnly="True">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate>
@@ -418,9 +449,143 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
+                    
                 </DataGrid.Columns>
-                
             </DataGrid>
         </Border>
+   
+        <Border Grid.Row="0" Margin="0,0,0,5" Padding="16,12" CornerRadius="8"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}" BorderThickness="1">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <DockPanel Grid.Row="0" LastChildFill="True">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
+                        <ui:Button Content="Réinitialiser tolérances" Appearance="Secondary"
+                                   Icon="ArrowCounterclockwise24" Margin="0,0,8,0"
+                                   Command="{Binding ResetAllCommand}"/>
+                        <ui:Button Content="Recharger" Appearance="Primary"
+                                   Icon="ArrowSync24" Command="{Binding ReloadCommand}"/>
+                    </StackPanel>
+
+                    <StackPanel Visibility="Collapsed" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:SymbolIcon Symbol="TableSimple24" FontSize="20"
+                                       Margin="0,0,10,0" VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Chaînes de cotes" FontSize="16" FontWeight="SemiBold"/>
+                            <TextBlock Text="Gestion des tolérances et contributions"
+                                       FontSize="12" Opacity="0.65"/>
+                        </StackPanel>
+                    </StackPanel>
+                </DockPanel>
+
+                <!-- Paramètres intégrés à la vue : aucune fenêtre flottante. -->
+                <Grid Grid.Row="0" Margin="0,0,0,0">
+
+                    <ToggleButton x:Name="BtnSettings"
+              HorizontalAlignment="Left"
+              Padding="12,6">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Margin="0,0,8,0">
+                                <ui:SymbolIcon.Style>
+                                    <Style TargetType="ui:SymbolIcon">
+                                        <!-- État fermé -->
+                                        <Setter Property="Symbol" Value="Options24"/>
+                                        <Style.Triggers>
+                                            <!-- État ouvert -->
+                                            <DataTrigger Binding="{Binding IsChecked, ElementName=BtnSettings}" Value="True">
+                                                <Setter Property="Symbol" Value="Dismiss24"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </ui:SymbolIcon.Style>
+                            </ui:SymbolIcon>
+
+                            <TextBlock Text="Paramètres d'affichage"/>
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <Popup IsOpen="{Binding IsChecked, ElementName=BtnSettings, Mode=OneWay}"
+                           PlacementTarget="{Binding ElementName=BtnSettings}"
+                           Placement="Bottom"
+                           StaysOpen="True"
+                           AllowsTransparency="True"
+                           PopupAnimation="Fade"
+                           >
+
+                        <!-- Marge extérieure : place pour l'ombre -->
+                        <Border Margin="12" Padding="16" CornerRadius="8" BorderThickness="1" MinWidth="320"
+                                Background="{DynamicResource ApplicationBackgroundBrush}" Opacity="0.95"
+                                BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.35"/>
+                            </Border.Effect>
+
+                            <StackPanel>
+
+                                <!-- En-tête -->
+                                <Grid Margin="0,0,0,12">
+                                    <TextBlock Text="Paramètres d'affichage" FontWeight="SemiBold"
+                               VerticalAlignment="Center"/>
+                                    <Button HorizontalAlignment="Right" Padding="6,2"
+                                            Content="✕" ToolTip="Fermer"
+                                            Click="CloseSettings_Click"/>      
+                                </Grid>
+
+                                <TextBlock Text="Mode de visualisation" Margin="0,0,0,5"/>
+                                <ComboBox HorizontalAlignment="Stretch" SelectedValuePath="Tag"
+                                          SelectedValue="{Binding ViewMode, Mode=TwoWay}">
+                                    <ComboBoxItem Content="Par liaison"
+                                  Tag="{x:Static dashboard:StackChainViewMode.ByLinkage}"/>
+                                    <ComboBoxItem Content="Toutes les tolérances"
+                                  Tag="{x:Static dashboard:StackChainViewMode.AllTolerances}"/>
+                                    <ComboBoxItem Content="Par tolérance identique"
+                                  Tag="{x:Static dashboard:StackChainViewMode.ByTolerance}"/>
+                                </ComboBox>
+
+                                <Rectangle Height="1" Margin="0,14"
+                                           Fill="{DynamicResource DividerStrokeColorDefaultBrush}"/>
+
+                                <CheckBox Content="Activer les filtres"
+                                          IsChecked="{Binding EnableFilters, Mode=TwoWay}"/>
+
+                                <StackPanel Margin="0,10,0,0"
+                                            IsEnabled="True">
+                                    <TextBlock Text="Contribution minimale" Margin="0,0,0,5"/>
+                                    <ui:NumberBox Value="{Binding MinContribution, Mode=TwoWay}"
+                                                  Minimum="0"
+                                                  SmallChange="0.1"
+                                                  LargeChange="1"
+                                                  MaxDecimalPlaces="4"
+                                                  ClearButtonEnabled="False"
+                                                  SpinButtonPlacementMode="Hidden"
+                                                  PlaceholderText="0"/>
+
+                                    <TextBlock Text="Influence minimale (valeur absolue)" Margin="0,10,0,5"/>
+                                    <ui:NumberBox Value="{Binding MinInfluence, Mode=TwoWay}"
+                                                  Minimum="0" 
+                                                  SmallChange="0.1"
+                                                  LargeChange="1"
+                                                  MaxDecimalPlaces="4"
+                                                  ClearButtonEnabled="False"
+                                                  SpinButtonPlacementMode="Hidden"
+                                                  PlaceholderText="0"/> 
+                                </StackPanel>
+
+                                <Button Content="Réinitialiser les filtres" Margin="0,16,0,0"
+                                        HorizontalAlignment="Right"
+                                        Command="{Binding ResetFiltersCommand}"/>
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                </Grid>
+
+            </Grid>
+        </Border>
+
     </Grid>
 </UserControl>

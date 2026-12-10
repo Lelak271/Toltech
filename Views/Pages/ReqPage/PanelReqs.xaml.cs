@@ -223,13 +223,19 @@ namespace Toltech.App.FrontEnd.Controls
 
             Dispatcher.Invoke(() =>
             {
-                foreach (var box in new[] { PointX, PointY, PointZ, DirU, DirV, DirW })
+                foreach (var box in new[] { PointX, PointY, PointZ, DirU, DirV, DirW,TargetWCText,TargetStatText })
                     BindingOperations.GetBindingExpression(box, Wpf.Ui.Controls.NumberBox.ValueProperty)?.UpdateTarget();
             });
         }
 
     }
 
+    /// <summary>
+    /// Represents a selectable part with identification and state information, supporting property change notification
+    /// and resource cleanup.
+    /// </summary>
+    /// <remarks>Implements INotifyPropertyChanged to notify clients of property changes and IDisposable to
+    /// detach event handlers for resource management.</remarks>
     public sealed class PartChoice : INotifyPropertyChanged, IDisposable
     {
         public PartChoice(Part part)

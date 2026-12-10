@@ -133,12 +133,12 @@ definir les optios dans datas pour template et linkage
 Mettre en anglais le nom des link et template pour les tooltip 
 ---
 25/11/2026
-Mettre en place icon pour decteter tolerance DB dans la cdc
-Mettre en place la vlaeur db si bool est true
-manipulation des tol possible
+		Mettre en place icon pour decteter tolerance DB dans la cdc
+		Mettre en place la vlaeur db si bool est true
+		manipulation des tol possible
 reduction de la hauteur de lexpander des cdc 
-chargent auto apres calcul
-pourquoi la lifne na pas dinfluence ATTENTION
+		chargent auto apres calcul
+		pourquoi la lifne na pas dinfluence ATTENTION
 mieux gerer comprtement de la view cdc 
 ameliration de la db tol en genral avec aspect iso 
 + lien cdc viewer plus tard
@@ -155,9 +155,10 @@ cleaner code JSON + uniformiser les class
 29/11/2026
 
 		rajout de la contribution par exigence avec stat aussi 
-mettre les target dans panel req
-mettre barre hori pour pourcentage dune liaions 
+		mettre les target dans panel req
+		mettre barre hori pour pourcentage dune liaions 
 
 prednre req result complet pour stat est par reset localement 
 
-
+mettre couleur sur border target dans stack chain si depasse resultat
+Binding req sur page result ==> changement de nom 

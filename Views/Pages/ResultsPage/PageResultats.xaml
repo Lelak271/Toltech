@@ -20,77 +20,80 @@
       d:DataContext="{d:DesignInstance vm:ResultsViewModel,
                                  IsDesignTimeCreatable=False}">
 
-
-    
     <UserControl.Resources>
         <system:String x:Key="Partition">ToltechPartition</system:String>
     </UserControl.Resources>
-            
+
     <Grid Margin="5">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="LeftColumn" Width="3*" />
-                    <ColumnDefinition x:Name="SplitterColumn" Width="10" />
-                    <ColumnDefinition x:Name="RightColumn" Width="1.2*" />
-                    <ColumnDefinition x:Name="ColonneTest" Width="1" />
-                </Grid.ColumnDefinitions>   
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="LeftColumn" Width="3*" />
+            <ColumnDefinition x:Name="SplitterColumn" Width="10" />
+            <ColumnDefinition x:Name="RightColumn" Width="1.2*" />
+            <ColumnDefinition x:Name="ColonneTest" Width="1" />
+        </Grid.ColumnDefinitions>
 
+        <!-- ===== Zone graphique (onglets) ===== -->
         <Grid Grid.Column="0">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
-            </Grid.RowDefinitions>
+            <dockablz:Layout Partition="{StaticResource Partition}"
+                             FloatingItemHeaderMemberPath="Header"
+                             IsFloatDropZoneEnabled="True"
+                             FloatingItemsContainerMargin="0 2 0 0">
 
-            <dockablz:Layout Partition="{StaticResource Partition}" FloatingItemHeaderMemberPath="Header"
-                     IsFloatDropZoneEnabled="True" 
-                     FloatingItemsContainerMargin="0 2 0 0" >
-
-                <dragablz:TabablzControl  Margin="0" 
-                                          ConsolidateOrphanedItems="True"
-                                          ItemContainerStyle="{DynamicResource CustomDragablzTabItemStyle}" 
-                                          Background="{DynamicResource ControlFillColorDefaultBrush}" >
+                <dragablz:TabablzControl Margin="0"
+                                         ConsolidateOrphanedItems="True"
+                                         ItemContainerStyle="{DynamicResource CustomDragablzTabItemStyle}"
+                                         Background="{DynamicResource ControlFillColorDefaultBrush}">
                     <dragablz:TabablzControl.InterTabController>
-                        <dragablz:InterTabController 
-                                                InterTabClient="{x:Static utilities:ToltechInterTabClient.Instance}"
-                                                Partition="{StaticResource Partition}"/>
+                        <dragablz:InterTabController InterTabClient="{x:Static utilities:ToltechInterTabClient.Instance}"
+                                                     Partition="{StaticResource Partition}"/>
                     </dragablz:TabablzControl.InterTabController>
 
-                    <TabItem Header="Chaîne de cotes" TabIndex="2" Background="Black" >
+                    <TabItem Header="Chaîne de cotes" TabIndex="2" Background="Black">
                         <Grid>
-                            <controls:StackChainControl x:Name="StackChainControl1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Background="Black" />
+                            <controls:StackChainControl x:Name="StackChainControl1"
+                                                        HorizontalAlignment="Stretch"
+                                                        VerticalAlignment="Stretch"/>
                         </Grid>
                     </TabItem>
-                    
-                <TabItem Header="Diagramme en barres" TabIndex="0"  >
+
+                    <TabItem Header="Diagramme en barres" TabIndex="0">
                         <Grid>
-                            <controls:BarChartControl x:Name="BarChartControl1"  
-                                                      HorizontalAlignment="Stretch" 
+                            <controls:BarChartControl x:Name="BarChartControl1"
+                                                      HorizontalAlignment="Stretch"
                                                       VerticalAlignment="Stretch"/>
-                    </Grid>
-                </TabItem>
+                        </Grid>
+                    </TabItem>
 
-                <TabItem Header="Tableau croisé Reqs" TabIndex="1">
-                    <Grid>
-                            <controls:BChartReqs x:Name="BchartReqsControl" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-                    </Grid>
-                </TabItem>
+                    <TabItem Header="Tableau croisé Reqs" TabIndex="1">
+                        <Grid>
+                            <controls:BChartReqs x:Name="BchartReqsControl"
+                                                 HorizontalAlignment="Stretch"
+                                                 VerticalAlignment="Stretch"/>
+                        </Grid>
+                    </TabItem>
 
-                <TabItem Header="Tableau croisé" TabIndex="3">
-                    <Grid>
-                            <controls:CrossTableControl x:Name="CrossTableControl1" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-                    </Grid>
-                </TabItem>
+                    <TabItem Header="Tableau croisé" TabIndex="3">
+                        <Grid>
+                            <controls:CrossTableControl x:Name="CrossTableControl1"
+                                                        HorizontalAlignment="Stretch"
+                                                        VerticalAlignment="Stretch"/>
+                        </Grid>
+                    </TabItem>
 
-                <TabItem Header="Pièces contributrices" TabIndex="4">
-                        <controls:PieChartControl x:Name="PieChartControl" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
-                </TabItem>
-            </dragablz:TabablzControl>
+                    <TabItem Header="Pièces contributrices" TabIndex="4">
+                        <controls:PieChartControl x:Name="PieChartControl"
+                                                  HorizontalAlignment="Stretch"
+                                                  VerticalAlignment="Stretch"/>
+                    </TabItem>
+                </dragablz:TabablzControl>
             </dockablz:Layout>
         </Grid>
 
-        <GridSplitter Grid.Column="1" 
-                      ResizeBehavior="PreviousAndNext" ResizeDirection="Columns" 
-                       Style="{StaticResource TreeSplitterStyle}"/>
+        <GridSplitter Grid.Column="1"
+                      ResizeBehavior="PreviousAndNext" ResizeDirection="Columns"
+                      Style="{StaticResource TreeSplitterStyle}"/>
 
-
+        <!-- ===== Panneau droit ===== -->
         <Expander Grid.Column="2"
                   HorizontalAlignment="Stretch"
                   VerticalAlignment="Stretch"
@@ -101,12 +104,10 @@
                   Background="Transparent">
 
             <Border Width="Auto" VerticalAlignment="Stretch"
-            Margin="4"
-            Padding="16"
-            CornerRadius="10"
-            BorderThickness="1"
-            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
+                    Margin="4" Padding="16"
+                    CornerRadius="10" BorderThickness="1"
+                    Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}">
 
                 <Grid>
                     <Grid.RowDefinitions>
@@ -131,41 +132,38 @@
                             </Grid.ColumnDefinitions>
 
                             <ui:SymbolIcon Grid.Column="0" Symbol="Calculator24" FontSize="20"
-                                   Foreground="{DynamicResource AccentFillColorDefaultBrush}"
-                                   VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                           Foreground="{DynamicResource AccentFillColorDefaultBrush}"
+                                           VerticalAlignment="Center" Margin="0,0,10,0"/>
 
                             <ui:TextBlock Grid.Column="1"
-                                  Text="{lang:Loc Sent_Select_the_requirements_to_be_calculated}"
-                                  FontTypography="BodyStrong"
-                                  TextWrapping="Wrap"
-                                  VerticalAlignment="Center"
-                                  ToolTip="MultiSélection avec Shift ou Alt+Shift"/>
+                                          Text="{lang:Loc Sent_Select_the_requirements_to_be_calculated}"
+                                          FontTypography="BodyStrong"
+                                          TextWrapping="Wrap"
+                                          VerticalAlignment="Center"
+                                          ToolTip="MultiSélection avec Shift ou Alt+Shift"/>
 
                             <CheckBox x:Name="CbAllReqs" Grid.Column="2"
-                              MinWidth="0" Margin="8,0,0,0"
-                              IsChecked="False" IsThreeState="False"
-                              ToolTip="Tout sélectionner"
-                              VerticalAlignment="Center"
-                              Click="CbAllReqs_Click"/>
+                                      MinWidth="0" Margin="8,0,0,0"
+                                      IsChecked="False" IsThreeState="False"
+                                      ToolTip="Tout sélectionner"
+                                      VerticalAlignment="Center"
+                                      Click="CbAllReqs_Click"/>
                         </Grid>
 
                         <Border Grid.Row="1"
-                        CornerRadius="8"
-                        BorderThickness="1"
-                        Padding="4"
-                        Background="{DynamicResource ControlFillColorDefaultBrush}"
-                        BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                                CornerRadius="8" BorderThickness="1" Padding="4"
+                                Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
                             <ListBox x:Name="RequirementsList"
-                             DisplayMemberPath="NameReq"
-                             ItemsSource="{Binding Requirements}"
-                             SelectionMode="Extended"
-                             HorizontalContentAlignment="Stretch"
-                             VerticalAlignment="Stretch"
-                             MinHeight="120"
-                             MaxHeight="600"
-                             BorderThickness="0"
-                             Background="Transparent"
-                             SelectionChanged="RequirementsList_SelectionChanged">
+                                     DisplayMemberPath="NameReq"
+                                     ItemsSource="{Binding Requirements, PresentationTraceSources.TraceLevel=High}"
+                                     SelectionMode="Extended"
+                                     HorizontalContentAlignment="Stretch"
+                                     VerticalAlignment="Stretch"
+                                     MinHeight="120" MaxHeight="600"
+                                     BorderThickness="0"
+                                     Background="Transparent"
+                                     SelectionChanged="RequirementsList_SelectionChanged">
                                 <ListBox.ItemContainerStyle>
                                     <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
                                         <Setter Property="Margin" Value="0,1"/>
@@ -185,66 +183,44 @@
                     <!-- ===== Actions ===== -->
                     <StackPanel Grid.Row="1" Margin="0,16,0,0">
 
-                        <!-- Lancer + choix de version (changement dynamique du type de calcul via CS) -->
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-
-                            <ui:Button x:Name="BtnCompute" Grid.Column="0"
-                               Appearance="Primary"
-                               Icon="{ui:SymbolIcon Play24}"
-                               Content="{lang:Loc LauchWord}"
-                               HorizontalAlignment="Stretch"
-                               Height="40"
-                               FontWeight="SemiBold"
-                               Cursor="Hand"
-                               Click="LauchComputeV2_Click"/>
-
-                            <ui:DropDownButton Grid.Column="1"
-                                       Height="40" Margin="4,0,0,0"
-                                       ToolTip="Choisir la version"
-                                       Icon="{ui:SymbolIcon ChevronDown24}">
-                                <ui:DropDownButton.Flyout>
-                                    <ContextMenu>
-                                        <MenuItem Header="Activer V1" Click="MenuActivateV1_Click"/>
-                                        <MenuItem Header="Activer V2" Click="MenuActivateV2_Click"/>
-                                    </ContextMenu>
-                                </ui:DropDownButton.Flyout>
-                            </ui:DropDownButton>
-                        </Grid>
+                        <!-- Lancer le calcul (le menu V1/V2 a été supprimé) -->
+                        <ui:Button Appearance="Primary"
+                                   Icon="{ui:SymbolIcon Play24}"
+                                   Content="{lang:Loc LauchWord}"
+                                   HorizontalAlignment="Stretch"
+                                   Height="40"
+                                   FontWeight="SemiBold"
+                                   Cursor="Hand"
+                                   Command="{Binding LaunchComputeCommand}"/>
 
                         <Rectangle Height="1" Margin="0,16"
-                           Fill="{DynamicResource DividerStrokeColorDefaultBrush}"/>
+                                   Fill="{DynamicResource DividerStrokeColorDefaultBrush}"/>
 
                         <!-- Import / Export -->
                         <UniformGrid Columns="2">
-                            <ui:Button x:Name="ImportResx"
-                               Icon="{ui:SymbolIcon ArrowDownload24}"
-                               Content="{lang:Loc Import_Resx}"
-                               HorizontalAlignment="Stretch"
-                               Height="40" Margin="0,0,4,0"
-                               Cursor="Hand"
-                               ToolTip="Importer un fichier .resx existant"
-                               Click="ImportResx_Click"/>
+                            <ui:Button Icon="{ui:SymbolIcon ArrowDownload24}"
+                                       Content="{lang:Loc Import_Resx}"
+                                       HorizontalAlignment="Stretch"
+                                       Height="40" Margin="0,0,4,0"
+                                       Cursor="Hand"
+                                       ToolTip="Importer un fichier .resux existant"
+                                       Command="{Binding ImportResxCommand}"/>
 
                             <!-- NB : clé de traduction identique à l'original ; prévoir une clé Export_Resx -->
-                            <ui:Button x:Name="ExportResx"
-                               Icon="{ui:SymbolIcon ArrowUpload24}"
-                               Content="{lang:Loc Import_Resx}"
-                               HorizontalAlignment="Stretch"
-                               Height="40" Margin="4,0,0,0"
-                               Cursor="Hand"
-                               ToolTip="Exporter les résultats actuels"
-                               Click="ExportResx_Click"/>
+                            <ui:Button Icon="{ui:SymbolIcon ArrowUpload24}"
+                                       Content="{lang:Loc Import_Resx}"
+                                       HorizontalAlignment="Stretch"
+                                       Height="40" Margin="4,0,0,0"
+                                       Cursor="Hand"
+                                       ToolTip="Exporter les résultats actuels"
+                                       Command="{Binding ExportResxCommand}"/>
                         </UniformGrid>
                     </StackPanel>
 
-                    <!-- ===== Chemin du fichier .resx ===== -->
+                    <!-- ===== Chemin du fichier .resux ===== -->
                     <Border Grid.Row="2" Margin="0,12,0,0" Padding="10,6"
-                    CornerRadius="6"
-                    Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
+                            CornerRadius="6"
+                            Background="{DynamicResource CardBackgroundFillColorSecondaryBrush}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
@@ -252,26 +228,25 @@
                             </Grid.ColumnDefinitions>
 
                             <TextBlock x:Name="PathResuxText" Grid.Column="0"
-                               Text="{Binding FilePathResx}"
-                               ToolTip="{Binding FilePathResx}"
-                               FontSize="12"
-                               TextWrapping="Wrap"
-                               VerticalAlignment="Center"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
+                                       Text="{Binding FilePathResx}"
+                                       ToolTip="{Binding FilePathResx}"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"/>
 
                             <ui:Button Grid.Column="1"
-                               Appearance="Transparent"
-                               Icon="{ui:SymbolIcon Copy24}"
-                               Width="32" Height="32" Padding="0"
-                               Margin="8,0,0,0"
-                               VerticalAlignment="Center"
-                               ToolTip="Copier le chemin"
-                               Click="CopyPath_Click"/>
+                                       Appearance="Transparent"
+                                       Icon="{ui:SymbolIcon Copy24}"
+                                       Width="32" Height="32" Padding="0"
+                                       Margin="8,0,0,0"
+                                       VerticalAlignment="Center"
+                                       ToolTip="Copier le chemin"
+                                       Click="CopyPath_Click"/>
                         </Grid>
                     </Border>
                 </Grid>
             </Border>
         </Expander>
-
     </Grid>
 </UserControl>

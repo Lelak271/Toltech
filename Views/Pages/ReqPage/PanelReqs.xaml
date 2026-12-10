@@ -161,35 +161,110 @@
                 <!-- ============ NOM DE LA EXIGENCE ============ -->
                 <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3"
                         Style="{StaticResource SectionBorderStyle}">
-                    <ui:TextBox x:Name="NameReqText"
-                                MinWidth="500"
+
+                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                        <ui:TextBox x:Name="NameReqText"
+                                MinWidth="300"
                                 MaxHeight="40"
                                 HorizontalAlignment="Stretch"
                                 TextWrapping="NoWrap"
                                 PlaceholderText="{lang:Loc Placeholder_NameReq}"
+                                Margin="0,0,5,0"
                                 Text="{Binding NameReq, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <TextBlock x:Name="IdReqText" Margin="0"
+                                        MinWidth="50" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   FontWeight="Thin" FontSize="14"
+                                       Text="{Binding Id_req, Mode=TwoWay, StringFormat='ID {0}'}"/>
+                       
+                    </StackPanel>
+                    
+                </Border>
+                
+                <Border x:Name="TargetArea" Grid.Row="0" Grid.Column="2"
+                        Style="{StaticResource SectionBorderStyle}">
+                    <StackPanel Orientation="Horizontal"
+                                HorizontalAlignment="Right"
+                                Margin="0,8,0,0">
+
+                        <!-- Target Worst Case -->
+                        <StackPanel Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,20,0">
+
+                            <TextBlock Text="{lang:Loc TargetWC}"
+                                       VerticalAlignment="Center"
+                                       FontSize="12"
+                                       Opacity="0.75"
+                                       Margin="0,0,8,0"/>
+
+                            <Grid Width="85">
+                                <ui:NumberBox x:Name="TargetWCText"
+                                              MinWidth="85"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center"
+                                              FontSize="13"
+                                              FontWeight="Normal"
+                                              Padding="12,2,0,2"
+                                              Value="{Binding TargetWC, Mode=TwoWay,UpdateSourceTrigger=PropertyChanged,Converter={StaticResource LengthUnitConverter}}"/>
+
+                                <TextBlock Text="±"
+                                           HorizontalAlignment="Left"
+                                           VerticalAlignment="Center"
+                                           Margin="4,0,0,2"
+                                           IsHitTestVisible="False"
+                                           FontSize="13"
+                                           Opacity="0.7"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- Target Statistical -->
+                        <StackPanel Orientation="Horizontal"
+                                    VerticalAlignment="Center">
+
+                            <TextBlock  
+                                        Text="{lang:Loc TargetStat}"
+                                       VerticalAlignment="Center"
+                                       FontSize="12"
+                                       Opacity="0.75"
+                                       Margin="0,0,8,0"/>
+
+                            <Grid Width="85">
+                                <ui:NumberBox x:Name="TargetStatText"
+                                              MinWidth="85"
+                                              HorizontalAlignment="Stretch"
+                                              VerticalAlignment="Center"
+                                              FontSize="13"
+                                              FontWeight="Normal"
+                                              Padding="12,2,0,2"
+                                              Value="{Binding TargetStat, Mode=TwoWay,UpdateSourceTrigger=PropertyChanged,Converter={StaticResource LengthUnitConverter}}"/>
+
+                                <TextBlock Text="±"
+                                           HorizontalAlignment="Left"
+                                           VerticalAlignment="Center"
+                                           Margin="4,0,0,2"
+                                           IsHitTestVisible="False"
+                                           FontSize="13"
+                                           Opacity="0.7"/>
+                            </Grid>
+                        </StackPanel>
+
+                    </StackPanel>
                 </Border>
 
                 <!-- ============ ACTIF + ID ============ -->
                 <Border Grid.Row="0" Grid.Column="3"
                         Style="{StaticResource SectionBorderStyle}">
-                    <StackPanel>
+                    <StackPanel Orientation="Horizontal" >
                         <ui:ToggleSwitch HorizontalAlignment="Center"
                                          OnContent="" OffContent=""
                                          IsChecked="{Binding IsActive, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <ui:TextBox x:Name="IdReqText"
-                                        MinWidth="50"
-                                        IsReadOnly="True"
-                                        Text="{Binding Id_req, Mode=TwoWay}"/>
-                            <!-- Modifications non enregistrées (remplace le "*") -->
-                            <TextBlock Text="●"
-                                       Margin="8,0,0,0"
-                                       VerticalAlignment="Center"
-                                       Foreground="{DynamicResource SystemFillColorCautionBrush}"
-                                       Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibilityConverter}}"/>
-                        </StackPanel>
+                        <!-- Modifications non enregistrées (remplace le "*") -->
+                        <TextBlock Text="●"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Foreground="{DynamicResource SystemFillColorCautionBrush}"
+                                    Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibilityConverter}}"/>
                     </StackPanel>
                 </Border>
 

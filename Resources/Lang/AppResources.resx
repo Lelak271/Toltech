@@ -741,4 +741,10 @@
   <data name="CreateLinkage" xml:space="preserve">
     <value> Create a linkage</value>
   </data>
+  <data name="TargetStat" xml:space="preserve">
+    <value> Statistical target</value>
+  </data>
+  <data name="TargetWC" xml:space="preserve">
+    <value>Worst-case target</value>
+  </data>
 </root>

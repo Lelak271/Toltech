@@ -230,7 +230,7 @@ namespace Toltech.App.ViewModels
             DataVM = new DatasViewModel(this);
             HomeVM = new HomePageViewModel();
             ModelsVM = new ModelsViewModel(this);
-            ResultsVM = new ResultsViewModel(this, RequirementVM);
+            ResultsVM = new ResultsViewModel(this, RequirementVM, DomainService,ComputeEngine, ComputeValidationService);
             V3DVM = new V3DViewModel(this);
 
             ToleranceVM = new TolerancesViewModel(this);

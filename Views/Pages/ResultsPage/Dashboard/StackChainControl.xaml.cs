@@ -129,6 +129,9 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
             ResultsGrid.UpdateLayout();
         }
 
+        private void CloseSettings_Click(object sender, RoutedEventArgs e) => BtnSettings.IsChecked = false;
+
+
         #endregion
     }
 

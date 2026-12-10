@@ -25,7 +25,7 @@ namespace Toltech.App.ToltechCalculation.Resux.Services
             foreach (var (idReq, reqResult) in allResults.RawResults)
             {
                 var requirement = reqCompute.FirstOrDefault(r => r.Id_req == idReq);
-                if (requirement is null) continue;                       // évite le NullReference
+                if (requirement is null) continue;                    
 
                 var reqDto = BuildRequirement(idReq, requirement, reqResult);
                 await AddLinkagesAsync(reqDto, reqResult);
@@ -36,10 +36,6 @@ namespace Toltech.App.ToltechCalculation.Resux.Services
 
         private ResultsForReqJson BuildRequirement(int idReq, Requirements req, /* type de reqResult */ dynamic reqResult)
         {
-            // TODO : remplacer le random par les vrais résultats du solver
-            var rng = new Random();
-            double v1 = rng.NextDouble() * 20, v2 = rng.NextDouble() * 20;
-
             return new ResultsForReqJson
             {
                 IdReq = idReq,
@@ -51,8 +47,8 @@ namespace Toltech.App.ToltechCalculation.Resux.Services
                 IdPart2 = req.PartReq2Id!.Value,
                 NamePart1 = _names.Resolve(req.PartReq1Id.Value),
                 NamePart2 = _names.Resolve(req.PartReq2Id.Value),
-                TargetWC = Math.Max(v1, v2),
-                TargetSTAT = Math.Min(v1, v2),
+                TargetWC = req.TargetWC,
+                TargetSTAT = req.TargetStat,
             };
         }
 

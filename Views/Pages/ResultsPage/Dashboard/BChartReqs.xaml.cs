@@ -101,7 +101,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
                         Math.Abs(d.GlobalContribWCInt) +
                         Math.Abs(d.GlobalContribWCExtr)),
                     req.TargetWC,
-                    req.TargetSTAT
+                    req.TargetStat
                 });
 
             // Application du filtre/tri selon l’option
@@ -115,7 +115,7 @@ namespace Toltech.App.FrontEnd.Controls.Dashboard
             var labels = reqContribs.Select(r => $"{r.reqName}").ToList();
             var totals = reqContribs.Select(r => r.TotalContrib).ToList();
             var targetWC = reqContribs.Select(r => r.TargetWC).ToList();
-            var targetStat = reqContribs.Select(r => r.TargetSTAT).ToList();
+            var targetStat = reqContribs.Select(r => r.TargetStat).ToList();
 
             var wpfColor = System.Windows.Media.Colors.Black;
 

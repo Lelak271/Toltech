@@ -2,9 +2,19 @@
 
 namespace Toltech.App.Models.Mapping
 {
+    /// <summary>
+    /// Provides extension methods for mapping ModelData, Requirements, and Part objects to their corresponding compute
+    /// representations and for constructing tolerance triplets from ModelData properties.
+    /// </summary>
     public static class ModelDataToleranceMapper
     {
         #region Linkages
+
+        /// <summary>
+        /// Converts a ModelData instance to a ComputeLinkage instance.
+        /// </summary>
+        /// <param name="model">The ModelData instance to convert.</param>
+        /// <returns>A ComputeLinkage instance populated with values from the ModelData.</returns>
         public static ComputeLinkage ToCompute(this ModelData model)
         {
             return new ComputeLinkage
@@ -39,7 +49,7 @@ namespace Toltech.App.Models.Mapping
                 RT2 = model.GetRT2()
             };
         }
-
+       
         public static ToleranceTriplet GetN(this ModelData m)
         {
             return CreateTriplet(
@@ -226,6 +236,11 @@ namespace Toltech.App.Models.Mapping
 
         #region Requirement
 
+        /// <summary>
+        /// Converts a Requirements instance to a ComputeRequirement instance by mapping corresponding properties.
+        /// </summary>
+        /// <param name="req">The Requirements instance to convert.</param>
+        /// <returns>A ComputeRequirement instance populated with values from the specified Requirements instance.</returns>
         public static ComputeRequirement ToCompute(this Requirements req)
         {
             return new ComputeRequirement
@@ -254,6 +269,11 @@ namespace Toltech.App.Models.Mapping
 
         #region Part
 
+        /// <summary>
+        /// Converts a Part instance to a ComputePart instance.
+        /// </summary>
+        /// <param name="part">The Part instance to convert.</param>
+        /// <returns>A ComputePart instance representing the converted Part, or null if the input is null.</returns>
         public static ComputePart ToCompute(this Part part)
         {
             if (part == null) return null;

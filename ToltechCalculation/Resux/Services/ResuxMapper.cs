@@ -35,7 +35,7 @@ namespace Toltech.App.ToltechCalculation.Resux.Services
             NamePart1 = r.NamePart1,
             NamePart2 = r.NamePart2,
             TargetWC = r.TargetWC,
-            TargetSTAT = r.TargetSTAT,
+            TargetStat = r.TargetSTAT,
             Linkages = r.Linkages.Select(ToLinkage).ToList(),
         };
 

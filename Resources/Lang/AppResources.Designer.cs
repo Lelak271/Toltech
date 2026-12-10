@@ -1681,6 +1681,24 @@ namespace Toltech.App.Resources.Lang {
         }
         
         /// <summary>
+        ///   Recherche une chaîne localisée semblable à  Statistical target.
+        /// </summary>
+        public static string TargetStat {
+            get {
+                return ResourceManager.GetString("TargetStat", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Recherche une chaîne localisée semblable à Worst-case target.
+        /// </summary>
+        public static string TargetWC {
+            get {
+                return ResourceManager.GetString("TargetWC", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Recherche une chaîne localisée semblable à TestNeutral.
         /// </summary>
         public static string Test {

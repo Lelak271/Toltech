@@ -29,7 +29,7 @@ namespace Toltech.App.ToltechCalculation.Resux.Models
         public string NamePart2 { get; set; }
 
         public double TargetWC { get; set; }
-        public double TargetSTAT { get; set; }
+        public double TargetStat { get; set; }
 
         public List<ResultLinkage> Linkages { get; set; } = new();
 

@@ -51,7 +51,7 @@ namespace Toltech.App.ToltechCalculation.Resux.Services
                 ReqValue.CoordV => r.CoordV,
                 ReqValue.CoordW => r.CoordW,
                 ReqValue.TargetWC => r.TargetWC,
-                ReqValue.TargetSTAT => r.TargetSTAT,
+                ReqValue.TargetSTAT => r.TargetStat,
                 _ => null,
             };
         }

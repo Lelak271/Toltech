@@ -45,6 +45,12 @@ namespace Toltech.App.Services
 
         #region Service ModelData
 
+        public async Task<List<ModelData>> GetAllModelDataWrapper()
+        {
+            return await _databaseService.GetAllModelDataAsync();
+        }
+
+
         // Contact par défaut : à l'origine, direction Z
         private static Contact DefaultContact(LinkageType type) => new(type, 0, 0, 0, 0, 0, 1);
 
@@ -1646,7 +1652,7 @@ namespace Toltech.App.Services
             return _databaseService.GetTolerancesAsync();
         }
         // Récupère toutes les tolérances.
-        public Task<Tolerance> GetToleranceByIdAsync(int id, CancellationToken tobedeleted)
+        public Task<Tolerance> GetToleranceByIdAsync(int id)
         {
             return _databaseService.GetTolerancesByIdAsync(id);
         }

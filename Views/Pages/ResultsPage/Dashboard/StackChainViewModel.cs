@@ -1,9 +1,10 @@
 ﻿using System.Collections.ObjectModel;
-using System.Linq;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using System.ComponentModel;
+using Toltech.App.Models;
 using Toltech.App.Resources.Lang;
 using Toltech.App.Services;
 using Toltech.App.ToltechCalculation.Resux;
@@ -24,7 +25,14 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
 
     public partial class StackChainViewModel : BaseViewModel
     {
+
+        private readonly DomainService _domainService = App.MainVM.DomainService; // TODO à injecter par le constructeur
+
+
         private ResultsSession? _session;
+
+        /// <summary>Incrémenté à chaque Refresh : permet d'ignorer un chargement devenu obsolète.</summary>
+        private int _refreshVersion;
 
         /// <summary>Collection source complète : elle n'est jamais filtrée ni supprimée.</summary>
         public ObservableCollection<ToleranceRow> ToleranceRows { get; } = new();
@@ -43,11 +51,15 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
         [ObservableProperty]
         private bool _enableFilters;
 
-        [ObservableProperty]
-        private double _minContribution;
+        // Valeurs par défaut des filtres : source unique
+        private const double DefaultMinContribution = 0.1;
+        private const double DefaultMinInfluence = 0.1;
 
         [ObservableProperty]
-        private double _minInfluence;
+        private double _minContribution = DefaultMinContribution; // TODO Parametre appli
+
+        [ObservableProperty]
+        private double _minInfluence = DefaultMinInfluence; // TODO Parametre appli
 
         partial void OnViewModeChanged(StackChainViewMode value) => ApplyDisplayModeAndFilters();
         partial void OnEnableFiltersChanged(bool value) => ApplyDisplayModeAndFilters();
@@ -76,7 +88,7 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
             Refresh();
         }
 
-        #region Command
+        #region Commandes
 
         [RelayCommand]
         private void Reload()
@@ -113,40 +125,106 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
                 RefreshGroupSummaries(VisibleToleranceRows);
         }
 
-        #endregion
-
-        #region Construction des lignes 
-        public void Refresh()
+        [RelayCommand]
+        private void ResetFilters()
         {
-            ToleranceRows.Clear();
-            VisibleToleranceRows.Clear();
+            MinContribution = DefaultMinContribution;
+            MinInfluence = DefaultMinInfluence;
+            EnableFilters = false;
 
-            if (_session?.Current is null)
-            {
-                DisplayViewChanged?.Invoke();
-                return;
-            }
+            OnPropertyChanged(nameof(EnableFilters));
+            OnPropertyChanged(nameof(MinInfluence));
+            OnPropertyChanged(nameof(MinContribution));
 
-            foreach (var (idReq, _) in _session.GetReqHeaders())
-            {
-                ResultsForReq? req = _session.GetDetail(idReq);
-                if (req is null)
-                    continue;
-
-                foreach (ResultLinkage linkage in req.Linkages)
-                    AddLinkageRows(req, linkage);
-            }
-
-            RefreshAllTotals();
-            ApplyDisplayModeAndFilters();
         }
 
-        private void AddLinkageRows(ResultsForReq req, ResultLinkage linkage)
+
+        #endregion
+
+        #region Construction des lignes
+
+        /// <summary>API inchangée pour les appelants : le chargement DB est asynchrone en interne.</summary>
+        public void Refresh() => _ = RefreshAsync();
+
+        private async Task RefreshAsync()
+        {
+            int version = ++_refreshVersion;
+
+            try
+            {
+                if (_session?.Current is null)
+                {
+                    ToleranceRows.Clear();
+                    VisibleToleranceRows.Clear();
+                    DisplayViewChanged?.Invoke();
+                    return;
+                }
+
+                // 1. Lecture des exigences du fichier
+                var requirements = new List<ResultsForReq>();
+                foreach (var (idReq, _) in _session.GetReqHeaders())
+                    if (_session.GetDetail(idReq) is { } req)
+                        requirements.Add(req);
+
+                // 2. Une seule passe pour collecter les Id DB, puis lecture en base
+                var dbIds = CollectDbIds(requirements);
+                var dbInfo = await LoadDbInfoAsync(dbIds);
+
+                // Un autre Refresh a démarré pendant l'attente : ce résultat est périmé
+                if (version != _refreshVersion)
+                    return;
+
+                // 3. Construction hors collection (pas de scintillement pendant le chargement)
+                var rows = new List<ToleranceRow>();
+                foreach (var req in requirements)
+                    foreach (var linkage in req.Linkages)
+                        foreach (var t in EnumerateTolerances(linkage))
+                            rows.Add(CreateRow(req, linkage, t.Group, t.Triplet, t.Position, t.Part, t.Tolerance, dbInfo));
+
+                ToleranceRows.Clear();
+                VisibleToleranceRows.Clear();
+                foreach (var row in rows)
+                    ToleranceRows.Add(row);
+
+                RefreshAllTotals();
+                ApplyDisplayModeAndFilters(forceRebuild: true);
+            }
+            catch (Exception ex)
+            {
+                // Appelé en « fire and forget » : sans ce catch, l'exception serait perdue
+                Debug.WriteLine($"[StackChainVM] RefreshAsync : {ex}");
+                ErrorOccurred?.Invoke($"Erreur lors du chargement des tolérances : {ex.Message}");
+            }
+        }
+
+        /// <summary>Vrai si la tolérance vient de la base avec un Id valide (non vide, numérique, ≠ 0).</summary>
+        private static bool TryGetDbId(ToleranceDefinition t, out int dbId)
+        {
+            dbId = 0;
+            return t.IsDb
+                && !string.IsNullOrWhiteSpace(t.Id)
+                && int.TryParse(t.Id.Trim(), out dbId)
+                && dbId != 0;
+        }
+
+        private static List<int> CollectDbIds(IEnumerable<ResultsForReq> requirements)
+        {
+            var ids = new HashSet<int>();
+
+            foreach (var req in requirements)
+                foreach (var linkage in req.Linkages)
+                    foreach (var t in EnumerateTolerances(linkage))
+                        if (TryGetDbId(t.Tolerance, out int id))
+                            ids.Add(id);
+
+            return ids.ToList();
+        }
+
+        private static IEnumerable<(string Group, ToleranceTriplet Triplet, string Position, string Part, ToleranceDefinition Tolerance)>
+            EnumerateTolerances(ResultLinkage linkage)
         {
             if (!InfluenceCalculator.LinkageIsUsed(linkage))
-                return;
-
-            string linkageParts = $"{linkage.NameOri}  →  {linkage.NameExtre}";
+                yield break;
 
             var groups = new (int Index, string Name, ToleranceTriplet? T)[]
             {
@@ -159,38 +237,79 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
                 if (triplet is null || !LinkagePanelMap.IsPanelAllowed(linkage.Linkage, index))
                     continue;
 
-
-                Add(req, linkage, name, triplet, "Origine", linkage.NameOri, triplet.Origin);
-                Add(req, linkage, name, triplet, "Intermédiaire", "Intermédiaire", triplet.Intermediate);
-                Add(req, linkage, name, triplet, "Extrémité", linkage.NameExtre, triplet.Extremity);
+                if (triplet.Origin is { } o) yield return (name, triplet, "Origine", linkage.NameOri, o);
+                if (triplet.Intermediate is { } i) yield return (name, triplet, "Intermédiaire", "Intermédiaire", i);
+                if (triplet.Extremity is { } e) yield return (name, triplet, "Extrémité", linkage.NameExtre, e);
             }
-
         }
 
-        private void Add(
+        private async Task<IReadOnlyDictionary<int, ToleranceDbInfo>> LoadDbInfoAsync(IReadOnlyCollection<int> ids)
+        {
+            var info = new Dictionary<int, ToleranceDbInfo>();
+            if (ids.Count == 0)
+                return info;
+
+            bool anyError = false;
+
+            // Séquentiel : peu d'Id distincts, et pas d'accès concurrents à la même connexion.
+            foreach (int id in ids)
+            {
+                try
+                {
+                    Tolerance? tol = await _domainService.GetToleranceByIdAsync(id);
+                    if (tol is null)
+                        continue;   // Id inconnu en base : on garde les valeurs du fichier
+
+                    info[id] = ToleranceDbInfo.From(tol);
+                }
+                catch (Exception ex)
+                {
+                    anyError = true;
+                    Debug.WriteLine($"[StackChainVM] Lecture DB tolérance {id} : {ex}");
+                }
+            }
+
+            if (anyError)
+                ErrorOccurred?.Invoke("Certaines tolérances n'ont pas pu être lues en base : les valeurs du fichier sont conservées pour celles-ci.");
+
+            return info;
+        }
+
+        private ToleranceRow CreateRow(
             ResultsForReq req,
             ResultLinkage linkage,
             string group,
             ToleranceTriplet triplet,
             string position,
             string part,
-            ToleranceDefinition? tolerance)
+            ToleranceDefinition tolerance,
+            IReadOnlyDictionary<int, ToleranceDbInfo> dbInfo)
         {
-            if (tolerance is null)
-                return;
+            string name = tolerance.Name ?? "";
+            string comment = tolerance.Comment ?? "";
+            double toleranceValue = tolerance.Value;
+
+            // IsDb et Id valide (≠ 0) : la base fait foi
+            if (TryGetDbId(tolerance, out int dbId) && dbInfo.TryGetValue(dbId, out var dbTol))
+            {
+                if (!string.IsNullOrWhiteSpace(dbTol.Name))
+                    name = dbTol.Name;
+                toleranceValue = dbTol.Value;
+                comment = dbTol.Comment;
+
+            }
 
             var row = new ToleranceRow(linkage, req)
             {
-
                 Group = group,
                 Position = position,
                 Part = part,
 
                 Id = tolerance.Id ?? "",
                 IsDb = tolerance.IsDb,
-                Name = tolerance.Name ?? "",
-                Comment = tolerance.Comment ?? "",
-                Value = tolerance.Value,
+                Name = name,
+                Comment = comment,
+                Value = toleranceValue,
 
                 InflX = triplet.InflX,
                 InflY = triplet.InflY,
@@ -199,10 +318,8 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
             };
 
             row.PropertyChanged += OnRowPropertyChanged;
-
-            // Résolution DB éventuelle ici (_resolver.Apply(row)) AVANT CaptureOriginal.
             row.CaptureOriginal();
-            ToleranceRows.Add(row);
+            return row;
         }
 
         #endregion
@@ -224,7 +341,7 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
                 return;
 
             RefreshTotals(row.Linkage);
-            RefreshRequirementTotals(row.Requirement);
+            RefreshRequirementTotals(row.Requirement);   // met aussi à jour ContributionPercent de toute l'exigence
 
             if (ViewMode == StackChainViewMode.ByTolerance)
                 RefreshGroupSummaries(VisibleToleranceRows);
@@ -275,6 +392,7 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
 
             double total = sameReq.Sum(row => row.Contribution);
 
+            // RequirementTotalContribution notifie ContributionPercent : toutes les barres se redessinent
             foreach (ToleranceRow row in sameReq)
                 row.RequirementTotalContribution = total;
         }
@@ -295,9 +413,11 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
 
         #endregion
 
-        #region Modes et filtres d'affichage  
+        #region Modes et filtres d'affichage
 
-        private void ApplyDisplayModeAndFilters()
+        private StackChainViewMode? _appliedMode;
+
+        private void ApplyDisplayModeAndFilters(bool forceRebuild = false)
         {
             foreach (ToleranceRow row in ToleranceRows)
                 row.SetDisplayMode(ViewMode);
@@ -306,7 +426,6 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
 
             if (EnableFilters)
             {
-                // Les deux seuils sont cumulatifs. L'influence est comparée en valeur absolue.
                 double contributionThreshold = Math.Max(0, MinContribution);
                 double influenceThreshold = Math.Max(0, MinInfluence);
 
@@ -315,34 +434,62 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
                     Math.Abs(row.Infl) >= influenceThreshold);
             }
 
-            // Seule la collection de présentation est reconstruite.
-            // La collection source ToleranceRows reste intacte.
             var filteredRows = rows.ToList();
 
             if (ViewMode == StackChainViewMode.ByTolerance)
                 RefreshGroupSummaries(filteredRows);
 
-            VisibleToleranceRows.Clear();
-            foreach (ToleranceRow row in filteredRows)
-                VisibleToleranceRows.Add(row);
+            // Changement de mode : les clés de groupe changent, il faut reconstruire (les groupes sont différents).
+            // Simple changement de filtre : on met à jour la collection sur place, les groupes survivent.
+            bool rebuild = forceRebuild || _appliedMode != ViewMode;
+            _appliedMode = ViewMode;
 
-            DisplayViewChanged?.Invoke();
+            if (rebuild)
+            {
+                VisibleToleranceRows.Clear();
+                foreach (ToleranceRow row in filteredRows)
+                    VisibleToleranceRows.Add(row);
+
+                DisplayViewChanged?.Invoke();
+            }
+            else
+            {
+                SyncVisibleRows(VisibleToleranceRows, filteredRows);
+            }
         }
 
+        /// <summary>Aligne la collection affichée sur la liste voulue sans la vider.</summary>
+        private static void SyncVisibleRows(ObservableCollection<ToleranceRow> target, IReadOnlyList<ToleranceRow> desired)
+        {
+            var desiredSet = new HashSet<ToleranceRow>(desired);
+
+            // 1. Retire ce qui ne passe plus le filtre
+            for (int i = target.Count - 1; i >= 0; i--)
+                if (!desiredSet.Contains(target[i]))
+                    target.RemoveAt(i);
+
+            // 2. Insère ce qui revient, en conservant l'ordre
+            for (int i = 0; i < desired.Count; i++)
+            {
+                if (i < target.Count && ReferenceEquals(target[i], desired[i]))
+                    continue;
+
+                int current = target.IndexOf(desired[i]);
+                if (current >= 0) target.Move(current, i);
+                else target.Insert(i, desired[i]);
+            }
+        }
         #endregion
 
+        #region Ligne du tableau
 
-        #region Ligne du tableau 
         /// <summary>
-        /// Represents a row of tolerance data in a table, encapsulating properties related to tolerances, linkages,
-        /// requirements, and their contributions. Supports grouping, display customization, and change tracking for
-        /// tolerance analysis.
+        /// Ligne de données de tolérance : liaison, exigence, contributions, regroupements d'affichage
+        /// et suivi des modifications.
         /// </summary>
         public partial class ToleranceRow : ObservableObject
         {
             public bool IsByToleranceMode => _displayMode == StackChainViewMode.ByTolerance;
-
-
 
             public void SetGroupSummary(double infl, double value, double contribution)
             {
@@ -377,7 +524,29 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
             /// <summary>Somme des contributions de toutes les tolérances de l'exigence.</summary>
             [ObservableProperty]
             [NotifyPropertyChangedFor(nameof(DisplayRequirementTotalContributionText))]
+            [NotifyPropertyChangedFor(nameof(WcStatus))]
+            [NotifyPropertyChangedFor(nameof(StatStatus))]
+            [NotifyPropertyChangedFor(nameof(ContributionPercent))]
             private double _requirementTotalContribution;
+
+            /// <summary>Part de cette tolérance dans la somme des contributions de l'exigence (0 à 100).</summary>
+            public double ContributionPercent =>
+                RequirementTotalContribution > 0
+                    ? Contribution / RequirementTotalContribution * 100.0
+                    : 0.0;
+
+            public enum TargetStatus { None, Ok, Exceeded }
+
+            /// <summary>Compare la somme des contributions (worst case) à l'objectif.</summary>
+            public TargetStatus WcStatus =>
+                TargetWC <= 0 ? TargetStatus.None
+                : RequirementTotalContribution <= TargetWC ? TargetStatus.Ok
+                : TargetStatus.Exceeded;
+
+            public TargetStatus StatStatus =>
+                TargetStat <= 0 ? TargetStatus.None
+                : RequirementTotalContribution <= TargetStat ? TargetStatus.Ok
+                : TargetStatus.Exceeded;
 
             [ObservableProperty]
             [NotifyPropertyChangedFor(nameof(DisplayGroupIsModified))]
@@ -386,6 +555,7 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
             [ObservableProperty]
             [NotifyPropertyChangedFor(nameof(IsModified))]
             [NotifyPropertyChangedFor(nameof(Contribution))]
+            [NotifyPropertyChangedFor(nameof(ContributionPercent))]
             private double _value;
 
             public ToleranceRow(ResultLinkage linkage, ResultsForReq requirement)
@@ -398,6 +568,8 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
                 RequirementName = requirement.NameReq;
                 RequirementParts = $"{requirement.NamePart1}  →  {requirement.NamePart2}";
                 RequirementDirection = $"U={requirement.CoordU}  V={requirement.CoordV}  W={requirement.CoordW}";
+                TargetWC = requirement.TargetWC;
+                TargetStat = requirement.TargetStat;
 
                 // Liaison (dérivé de linkage)
                 IdLinkage = linkage.IdData;
@@ -410,6 +582,8 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
             public string RequirementName { get; init; } = "";
             public string RequirementParts { get; init; } = "";
             public string RequirementDirection { get; init; } = "";
+            public double TargetWC { get; init; } = 0;
+            public double TargetStat { get; init; } = 0;
 
             public int IdLinkage { get; init; }
             public string LinkageName { get; init; } = "";
@@ -468,7 +642,7 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
                     : "";
 
             public string DisplayRequirementTotalContributionText =>
-                             RequirementTotalContribution.ToString("N3");
+                RequirementTotalContribution.ToString("N3");
 
             public bool DisplayGroupIsModified =>
                 _displayMode == StackChainViewMode.ByLinkage && IsTotalModified;
@@ -481,9 +655,7 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
             public double GroupValue { get; private set; }
             public double GroupContribution { get; private set; }
 
-            /// <summary>
-            /// Sets the display mode for the stack chain view and updates related display properties.
-            /// </summary>
+            /// <summary>Définit le mode d'affichage et met à jour les propriétés de regroupement.</summary>
             public void SetDisplayMode(StackChainViewMode mode)
             {
                 _displayMode = mode;
@@ -505,20 +677,18 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
                 OnPropertyChanged(nameof(DisplayGroupIsModified));
             }
 
-            /// <summary>
-            /// Groupement des tolérances par ID ou Name 
-            /// </summary>
-            /// <returns></returns>
+            /// <summary>Groupement des tolérances par Id DB valide, sinon par nom.</summary>
             private string GetToleranceIdentityKey()
             {
-                // L'ID est prioritaire. Le nom n'est utilisé qu'en l'absence d'ID.
-                if (!string.IsNullOrWhiteSpace(Id) && IsDb==true)
-                    return $"ID:{Id.Trim()}";
+                // Même règle que la résolution DB : IsDb, Id numérique et ≠ 0.
+                // Un Id "0" ne doit pas regrouper toutes les tolérances sous la même clé.
+                if (IsDb && int.TryParse(Id?.Trim(), out int dbId) && dbId != 0)
+                    return $"ID:{dbId}";
 
                 if (!string.IsNullOrWhiteSpace(Name))
                     return $"NAME:{Name.Trim().ToUpperInvariant()}";
 
-                // Sans ID ni nom, chaque occurrence reste dans son propre groupe.
+                // Sans Id valide ni nom, chaque occurrence reste dans son propre groupe.
                 return $"ROW:{RuntimeHelpers.GetHashCode(this)}";
             }
 
@@ -536,6 +706,16 @@ namespace Toltech.App.Views.Pages.ResultsPage.Dashboard
         }
 
         #endregion
-
     }
+
+    /// <summary>Données d'une tolérance lues en base, utilisées pour surcharger celles du fichier de résultats.</summary>
+    public sealed record ToleranceDbInfo(string Name, double Value, string Comment)
+    {
+        /// <summary>Seul endroit qui connaît le mapping Tolerance (DB) → ToleranceDbInfo.</summary>
+        public static ToleranceDbInfo From(Tolerance tol) => new(
+            Name: tol.Name ?? "",
+            Value: tol.Tol,
+            Comment: tol.Description ?? "");
+    }
+
 }

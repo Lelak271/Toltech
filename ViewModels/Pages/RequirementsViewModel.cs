@@ -601,6 +601,8 @@ namespace Toltech.App.ViewModels
                 r.MarkSaving();
             CommandManager.InvalidateRequerySuggested();
 
+            bool saved = false;
+
             try
             {
                 var result = await _domainService.SaveRequirementsAsync(toSave);
@@ -610,10 +612,10 @@ namespace Toltech.App.ViewModels
                     return;
                 }
 
-                // Le service a publié RequirementChangedMessage(Updated, ...) : Requirements est déjà à jour.
                 foreach (var r in toSave)
                     r.ClearDirty();
 
+                saved = true;
                 _ = _notificationService.ShowNotifAsync(successMessage);
             }
             finally

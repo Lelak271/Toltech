@@ -286,8 +286,7 @@ namespace Toltech.App.ViewModels
             try
             {
                 var tolerance = await _domainService.GetToleranceByIdAsync(
-                    toleranceId,
-                    cancellation.Token);
+                    toleranceId);
 
                 // Une requête plus récente a pu remplacer celle-ci.
                 if (cancellation.IsCancellationRequested)

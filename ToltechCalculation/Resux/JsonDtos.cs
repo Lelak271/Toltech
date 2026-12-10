@@ -60,7 +60,7 @@ namespace Toltech.App.ToltechCalculation.Resux
             result.IdPart1 = reqJson.IdPart1;
 
             result.TargetWC = reqJson.TargetWC;
-            result.TargetSTAT = reqJson.TargetSTAT;
+            result.TargetStat = reqJson.TargetSTAT;
 
             result.Linkages = reqJson.Linkages.Select(d =>
             {

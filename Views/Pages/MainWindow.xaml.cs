@@ -185,7 +185,6 @@ namespace Toltech.App.Views
 
         #endregion
 
-
         #region Pin Tree
 
         private bool _isTreePinned = true;
